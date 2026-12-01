@@ -164,6 +164,7 @@ def por_asesor(
                         WHERE e.nombre ILIKE '%%matr%%'
                            OR e.nombre ILIKE '%%ganad%%'
                            OR e.nombre ILIKE '%%cierr%%'
+                           OR e.nombre ILIKE '%%venta concretad%%'
                     )                                                         AS leads_ganados,
                     COUNT(l.id) FILTER (WHERE e.nombre IN ('No interesado','Perdido') OR e.nombre ILIKE '%%desist%%')
                                                                               AS leads_perdidos,
@@ -173,6 +174,7 @@ def por_asesor(
                             WHERE e.nombre ILIKE '%%matr%%'
                                OR e.nombre ILIKE '%%ganad%%'
                                OR e.nombre ILIKE '%%cierr%%'
+                               OR e.nombre ILIKE '%%venta concretad%%'
                         ) * 100.0
                         / NULLIF(COUNT(l.id), 0), 2
                     )                                                         AS tasa_conversion_pct,
@@ -283,6 +285,7 @@ def por_fuente(
                         WHERE e.nombre ILIKE '%%matr%%'
                            OR e.nombre ILIKE '%%ganad%%'
                            OR e.nombre ILIKE '%%cierr%%'
+                           OR e.nombre ILIKE '%%venta concretad%%'
                     )                                                         AS leads_ganados,
                     COUNT(l.id) FILTER (WHERE e.nombre IN ('No interesado','Perdido') OR e.nombre ILIKE '%%desist%%')
                                                                               AS leads_perdidos,
@@ -291,6 +294,7 @@ def por_fuente(
                             WHERE e.nombre ILIKE '%%matr%%'
                                OR e.nombre ILIKE '%%ganad%%'
                                OR e.nombre ILIKE '%%cierr%%'
+                               OR e.nombre ILIKE '%%venta concretad%%'
                         ) * 100.0
                         / NULLIF(COUNT(l.id), 0), 2
                     )                                                         AS tasa_conversion_pct,
@@ -524,8 +528,14 @@ def funnel(
         "etapas": etapas,
         "resumen": {
             "total_leads": total_general,
-            "ganados": next((e["total"] for e in etapas if e["estado"] == "Ganado"), 0),
-            "perdidos": next((e["total"] for e in etapas if e["estado"] in ("Perdido", "No interesado")), 0),
+            "ganados": sum(
+                e["total"] for e in etapas
+                if any(k in (e["estado"] or "").lower() for k in ("ganad", "matr", "cierr", "venta concretad"))
+            ),
+            "perdidos": sum(
+                e["total"] for e in etapas
+                if any(k in (e["estado"] or "").lower() for k in ("perdid", "no interesad", "desist"))
+            ),
         },
         "periodo": {"desde": f_desde, "hasta": f_hasta},
     }
@@ -1033,6 +1043,7 @@ def ranking_asesores(
                         WHERE e.nombre ILIKE '%%matr%%'
                            OR e.nombre ILIKE '%%ganad%%'
                            OR e.nombre ILIKE '%%cierr%%'
+                           OR e.nombre ILIKE '%%venta concretad%%'
                     )                                                            AS leads_ganados,
                     COUNT(l.id) FILTER (WHERE e.nombre = 'Calificado')           AS leads_calificados,
                     COUNT(l.id) FILTER (WHERE TRANSLATE(LOWER(TRIM(e.nombre)), 'áéíóúüñ', 'aeiouun') = 'en negociacion')       AS leads_en_negociacion,
@@ -1043,6 +1054,7 @@ def ranking_asesores(
                             WHERE e.nombre ILIKE '%%matr%%'
                                OR e.nombre ILIKE '%%ganad%%'
                                OR e.nombre ILIKE '%%cierr%%'
+                               OR e.nombre ILIKE '%%venta concretad%%'
                         ) * 100.0
                         / NULLIF(COUNT(l.id), 0), 2
                     )                                                            AS tasa_conversion_pct,
@@ -1218,6 +1230,7 @@ def ranking_equipos(
                         WHERE e.nombre ILIKE '%%matr%%'
                            OR e.nombre ILIKE '%%ganad%%'
                            OR e.nombre ILIKE '%%cierr%%'
+                           OR e.nombre ILIKE '%%venta concretad%%'
                     )                                                           AS leads_ganados,
                     COUNT(l.id) FILTER (WHERE e.nombre = 'Calificado')          AS leads_calificados,
                     COUNT(l.id) FILTER (WHERE TRANSLATE(LOWER(TRIM(e.nombre)), 'áéíóúüñ', 'aeiouun') = 'en negociacion')      AS leads_en_negociacion,
@@ -1228,6 +1241,7 @@ def ranking_equipos(
                             WHERE e.nombre ILIKE '%%matr%%'
                                OR e.nombre ILIKE '%%ganad%%'
                                OR e.nombre ILIKE '%%cierr%%'
+                               OR e.nombre ILIKE '%%venta concretad%%'
                         ) * 100.0
                         / NULLIF(COUNT(l.id), 0), 2
                     )                                                           AS tasa_conversion_pct,
@@ -1516,7 +1530,8 @@ def reporte_heatmap(
             JOIN crm.estados_lead e ON e.id = l.estado_id
             WHERE (e.nombre ILIKE '%%matr%%'
                    OR e.nombre ILIKE '%%ganad%%'
-                   OR e.nombre ILIKE '%%cierr%%')
+                   OR e.nombre ILIKE '%%cierr%%'
+                   OR e.nombre ILIKE '%%venta concretad%%')
               AND al.created_at >= %s::timestamptz
               AND al.created_at <  (%s::date + INTERVAL '1 day')::timestamptz
               AND ({role_clause})
@@ -1872,7 +1887,7 @@ def leads_detalle(
     # Filtrar según tipo de métrica
     t_metrica = (tipo_metrica or "total").strip().lower()
     if t_metrica in ("matriculas", "matricula", "ganados", "ganado"):
-        where_clauses.append("(e.nombre ILIKE '%%matr%%' OR e.nombre ILIKE '%%ganad%%' OR e.nombre ILIKE '%%cierr%%')")
+        where_clauses.append("(e.nombre ILIKE '%%matr%%' OR e.nombre ILIKE '%%ganad%%' OR e.nombre ILIKE '%%cierr%%' OR e.nombre ILIKE '%%venta concretad%%')")
     elif t_metrica in ("contactados", "contactado"):
         where_clauses.append(
             "(EXISTS (SELECT 1 FROM crm.contactos c WHERE c.lead_id = l.id AND c.tipo_contacto NOT IN ('cambio_estado', 'cambio_fuente', 'sistema', 'reasignacion')) "

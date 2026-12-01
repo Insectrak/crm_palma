@@ -120,8 +120,8 @@ def resumen(
                     COUNT(*) FILTER (WHERE UPPER(COALESCE(l.calidad, '')) = 'CALIENTE') AS calientes,
                     COUNT(*) FILTER (WHERE TRANSLATE(LOWER(TRIM(e.nombre)), 'áéíóúüñ', 'aeiouun') = 'en negociacion') AS en_negociacion,
                     COUNT(*) FILTER (WHERE e.nombre ILIKE '%%seguimiento%%' OR TRANSLATE(LOWER(TRIM(e.nombre)), 'áéíóúüñ', 'aeiouun') IN ('en negociacion', 'visita a proyecto')) AS en_seguimiento,
-                    COUNT(*) FILTER (WHERE e.nombre = 'Ganado')                    AS leads_ganados,
-                    COUNT(*) FILTER (WHERE e.nombre = 'Ganado')                    AS ganados,
+                    COUNT(*) FILTER (WHERE e.nombre ILIKE '%%ganad%%' OR e.nombre ILIKE '%%venta concretad%%') AS leads_ganados,
+                    COUNT(*) FILTER (WHERE e.nombre ILIKE '%%ganad%%' OR e.nombre ILIKE '%%venta concretad%%') AS ganados,
                     COUNT(*) FILTER (
                         WHERE e.nombre ILIKE '%%matr%%'
                            OR e.nombre ILIKE '%%ganad%%'
@@ -190,8 +190,8 @@ def resumen(
                     COUNT(*) FILTER (WHERE UPPER(COALESCE(l.calidad, '')) = 'CALIENTE') AS calientes,
                     COUNT(*) FILTER (WHERE TRANSLATE(LOWER(TRIM(e.nombre)), 'áéíóúüñ', 'aeiouun') = 'en negociacion') AS en_negociacion,
                     COUNT(*) FILTER (WHERE e.nombre ILIKE '%%seguimiento%%' OR TRANSLATE(LOWER(TRIM(e.nombre)), 'áéíóúüñ', 'aeiouun') IN ('en negociacion', 'visita a proyecto')) AS en_seguimiento,
-                    COUNT(*) FILTER (WHERE e.nombre = 'Ganado')                    AS leads_ganados,
-                    COUNT(*) FILTER (WHERE e.nombre = 'Ganado')                    AS ganados,
+                    COUNT(*) FILTER (WHERE e.nombre ILIKE '%%ganad%%' OR e.nombre ILIKE '%%venta concretad%%') AS leads_ganados,
+                    COUNT(*) FILTER (WHERE e.nombre ILIKE '%%ganad%%' OR e.nombre ILIKE '%%venta concretad%%') AS ganados,
                     COUNT(*) FILTER (
                         WHERE e.nombre ILIKE '%%matr%%'
                            OR e.nombre ILIKE '%%ganad%%'
@@ -1316,6 +1316,7 @@ def funnel_conversion(
                   AND l.created_at <= %s
                   AND ({role_clause})
                 WHERE e.nombre NOT IN ('Perdido','No interesado','Histórico','Historico')
+                  AND e.nombre NOT ILIKE '%%desist%%'
                 GROUP BY e.nombre, e.color_hex, e.orden
                 ORDER BY e.orden
                 """,
@@ -1420,7 +1421,10 @@ def mi_dia(
                     JOIN crm.estados_lead e ON e.id = l.estado_id
                     WHERE l.activo = TRUE
                       AND ({role_clause})
+                      AND COALESCE(e.es_final, FALSE) = FALSE
                       AND e.nombre NOT IN ('Ganado', 'Perdido', 'No interesado', 'Histórico', 'Historico')
+                      AND e.nombre NOT ILIKE '%%venta concretad%%'
+                      AND e.nombre NOT ILIKE '%%desist%%'
                 )
                 SELECT
                     COUNT(*) FILTER (

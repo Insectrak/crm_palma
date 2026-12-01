@@ -1951,7 +1951,6 @@ def get_evolucion_citas(
                         {hist_select_cols}
                         uc.ultima_fecha_cita,
                         uc.tipo_cita,
-                        {ce_lat_select}
                         uc.ultima_cita_estado_codigo,
                         uc.ultima_cita_estado_nombre,
                         uc.ultima_cita_estado_color
