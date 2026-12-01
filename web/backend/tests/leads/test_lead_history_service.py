@@ -106,16 +106,19 @@ def test_record_lead_updates_ficha_tecnica_diff():
 
     old_lead = {
         "ficha_tecnica": {
-            "motivacion": "Aprender inglés básico",
+            "necesidad_interes": "Vivienda familiar",
             "ubicacion": "Arequipa",
         }
     }
 
     new_fields = {
         "ficha_tecnica": {
-            "motivacion": "Inglés avanzado para trabajo",
+            "necesidad_interes": "Inversión y plusvalía",
             "ubicacion": "Arequipa",  # unchanged
-            "beneficiario": "Para sí mismo",  # new answer
+            "autonomia_decision": "Sí",  # new answer
+            "capacidad_compra": "5000",  # new answer
+            "ocupacion": "Ingeniero civil",  # new answer
+            "proyecto_interes": "Puerto Palmeras",  # new answer
         }
     }
 
@@ -131,8 +134,11 @@ def test_record_lead_updates_ficha_tecnica_diff():
     executed_args = [call[0][1] for call in cur.execute.call_args_list if "INSERT INTO crm.lead_historial_cambios" in call[0][0]]
     campos_registrados = [arg[4] for arg in executed_args]
 
-    assert "ficha_tecnica.motivacion" in campos_registrados
-    assert "ficha_tecnica.beneficiario" in campos_registrados
+    assert "ficha_tecnica.necesidad_interes" in campos_registrados
+    assert "ficha_tecnica.autonomia_decision" in campos_registrados
+    assert "ficha_tecnica.capacidad_compra" in campos_registrados
+    assert "ficha_tecnica.ocupacion" in campos_registrados
+    assert "ficha_tecnica.proyecto_interes" in campos_registrados
     assert "ficha_tecnica.ubicacion" not in campos_registrados
 
 

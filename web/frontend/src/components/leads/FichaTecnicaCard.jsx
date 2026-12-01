@@ -1,10 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ClipboardList, Edit2, CheckCircle2, AlertCircle, Save, X } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import api from '@/lib/api'
-import { FICHA_TECNICA_FIELDS, getFichaTecnicaStats } from '@/lib/fichaTecnica'
+import {
+  DEFAULT_PROYECTOS_EMPRESA,
+  FICHA_TECNICA_FIELDS,
+  formatFichaFieldDisplay,
+  getFichaTecnicaStats,
+} from '@/lib/fichaTecnica'
 
 export default function FichaTecnicaCard({
   lead,
@@ -19,6 +24,34 @@ export default function FichaTecnicaCard({
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState(null)
   const [successMessage, setSuccessMessage] = useState(null)
+  const [proyectosEmpresa, setProyectosEmpresa] = useState(DEFAULT_PROYECTOS_EMPRESA)
+
+  useEffect(() => {
+    let mounted = true
+    api.get('/api/proyectos')
+      .then((res) => {
+        if (!mounted || !Array.isArray(res.data)) return
+        const byKey = new Map()
+        for (const p of DEFAULT_PROYECTOS_EMPRESA) {
+          byKey.set(p.toLowerCase(), p)
+        }
+        for (const item of res.data) {
+          const nombre = (typeof item === 'string' ? item : item?.nombre || '').trim()
+          if (nombre && !byKey.has(nombre.toLowerCase())) {
+            byKey.set(nombre.toLowerCase(), nombre)
+          }
+        }
+        setProyectosEmpresa(
+          Array.from(byKey.values()).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+        )
+      })
+      .catch(() => {
+        // Mantiene la lista oficial local si falla la carga
+      })
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   // Sincronizar draft si el lead cambia externamente sin trigger de efecto
   if (lead?.ficha_tecnica !== prevLeadFicha) {
@@ -31,6 +64,14 @@ export default function FichaTecnicaCard({
 
   const fichaData = isEditing ? draftFicha : currentFicha
   const stats = getFichaTecnicaStats(fichaData)
+
+  const proyectoOptions = useMemo(() => {
+    const saved = String(fichaData?.proyecto_interes || '').trim()
+    if (!saved) return proyectosEmpresa
+    const exists = proyectosEmpresa.some((p) => p.toLowerCase() === saved.toLowerCase())
+    if (exists) return proyectosEmpresa
+    return [saved, ...proyectosEmpresa]
+  }, [proyectosEmpresa, fichaData?.proyecto_interes])
 
   const handleStartEdit = () => {
     setDraftFicha(lead?.ficha_tecnica || {})
@@ -76,6 +117,101 @@ export default function FichaTecnicaCard({
     } finally {
       setIsSaving(false)
     }
+  }
+
+  const renderEditControl = (field, rawValue, hasValue) => {
+    const value = rawValue === null || rawValue === undefined ? '' : String(rawValue)
+    const baseBorderClass = !hasValue
+      ? 'border-amber-300 focus:border-amber-400'
+      : 'border-gray-200 dark:border-slate-800'
+
+    if (field.type === 'boolean_si_no') {
+      const options = field.options || ['Sí', 'No']
+      return (
+        <div className="flex items-center gap-2">
+          {options.map((opt) => {
+            const isSelected = value.trim().toLowerCase() === opt.toLowerCase()
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => handleFieldChange(field.key, isSelected ? '' : opt)}
+                className={`flex-1 py-2 px-3 rounded-md border text-xs font-semibold transition-all cursor-pointer ${
+                  isSelected
+                    ? opt === 'Sí'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      : 'bg-slate-800 text-white border-slate-800 dark:bg-slate-200 dark:text-slate-900 dark:border-slate-200 shadow-xs'
+                    : 'bg-white dark:bg-slate-950 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-800 hover:border-indigo-400'
+                }`}
+              >
+                {opt}
+              </button>
+            )
+          })}
+        </div>
+      )
+    }
+
+    if (field.type === 'select') {
+      return (
+        <select
+          value={value}
+          onChange={e => handleFieldChange(field.key, e.target.value)}
+          className={`w-full rounded-md border p-2 text-xs bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${baseBorderClass}`}
+        >
+          <option value="">{field.placeholder || 'Seleccionar una opción...'}</option>
+          {proyectoOptions.map((proy) => (
+            <option key={proy} value={proy}>
+              {proy}
+            </option>
+          ))}
+        </select>
+      )
+    }
+
+    if (field.type === 'number') {
+      return (
+        <div className="relative flex items-center">
+          {field.currency && (
+            <span className="absolute left-2.5 text-xs font-semibold text-gray-500 dark:text-slate-400 pointer-events-none">
+              {field.currency}
+            </span>
+          )}
+          <input
+            type="number"
+            min="0"
+            step="any"
+            inputMode="decimal"
+            value={value}
+            onChange={e => handleFieldChange(field.key, e.target.value)}
+            placeholder={field.placeholder}
+            className={`w-full rounded-md border py-2 pr-2.5 ${field.currency ? 'pl-8' : 'pl-2.5'} text-xs bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${baseBorderClass}`}
+          />
+        </div>
+      )
+    }
+
+    if (field.type === 'text') {
+      return (
+        <input
+          type="text"
+          value={value}
+          onChange={e => handleFieldChange(field.key, e.target.value)}
+          placeholder={field.placeholder}
+          className={`w-full rounded-md border p-2 text-xs bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${baseBorderClass}`}
+        />
+      )
+    }
+
+    return (
+      <textarea
+        rows={field.rows || 2}
+        value={value}
+        onChange={e => handleFieldChange(field.key, e.target.value)}
+        placeholder={field.placeholder}
+        className={`w-full rounded-md border p-2 text-xs resize-y bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${baseBorderClass}`}
+      />
+    )
   }
 
   return (
@@ -157,7 +293,7 @@ export default function FichaTecnicaCard({
                 Falta información comercial por incluir en la ficha
               </p>
               <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
-                Este cuestionario de perfilamiento inmobiliario es fundamental para entender qué lote busca el cliente y concretar la visita o cierre.
+                Este cuestionario de perfilamiento inmobiliario brinda contexto comercial clave (incluso si el lead es reasignado) para concretar la visita o cierre con argumentos sólidos.
                 {stats.completedCount === 0
                   ? ' El asesor encargado debe rellenarlo durante la gestión del lead.'
                   : ` Faltan ${stats.total - stats.completedCount} preguntas por responder.`}
@@ -185,8 +321,8 @@ export default function FichaTecnicaCard({
           <form onSubmit={handleSave} className="space-y-4">
             <div className="space-y-3.5">
               {FICHA_TECNICA_FIELDS.map((field, idx) => {
-                const value = fichaData[field.key] || ''
-                const hasValue = Boolean(value.trim())
+                const rawValue = fichaData[field.key]
+                const hasValue = rawValue !== null && rawValue !== undefined && String(rawValue).trim().length > 0
 
                 return (
                   <div
@@ -219,15 +355,7 @@ export default function FichaTecnicaCard({
                       {field.pregunta}
                     </p>
 
-                    <textarea
-                      rows={field.rows || 2}
-                      value={value}
-                      onChange={e => handleFieldChange(field.key, e.target.value)}
-                      placeholder={field.placeholder}
-                      className={`w-full rounded-md border p-2 text-xs resize-y bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${
-                        !hasValue ? 'border-amber-300 focus:border-amber-400' : 'border-gray-200 dark:border-slate-800'
-                      }`}
-                    />
+                    {renderEditControl(field, rawValue, hasValue)}
                   </div>
                 )
               })}
@@ -262,8 +390,8 @@ export default function FichaTecnicaCard({
           /* Modo de visualización */
           <div className="space-y-3">
             {FICHA_TECNICA_FIELDS.map((field, idx) => {
-              const value = (fichaData[field.key] || '').trim()
-              const hasValue = Boolean(value)
+              const displayValue = formatFichaFieldDisplay(field, fichaData[field.key])
+              const hasValue = Boolean(displayValue)
 
               return (
                 <div
@@ -294,9 +422,21 @@ export default function FichaTecnicaCard({
 
                   <div className="pl-5 pt-0.5">
                     {hasValue ? (
-                      <p className="text-gray-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed font-normal">
-                        {value}
-                      </p>
+                      field.type === 'boolean_si_no' ? (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                            displayValue === 'Sí'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                              : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {displayValue}
+                        </span>
+                      ) : (
+                        <p className="text-gray-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed font-normal">
+                          {displayValue}
+                        </p>
+                      )
                     ) : (
                       <p className="text-amber-800/80 dark:text-amber-400/80 italic text-[11px]">
                         Sin responder — pendiente de registro por el asesor.

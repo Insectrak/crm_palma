@@ -213,7 +213,7 @@ Para darte una cifra exacta y no un aproximado genérico, cuéntame:
     (matchText(`apertura presentacion ${brandName} ${brandLegalName} lotes proyecto inmobiliario redes sociales`) || matchText(prospecto))
 
   const showPaso2 = (activeTab === 'todos' || activeTab === 'paso2') &&
-    (matchText('diagnostico perfilamiento preguntas no negociable arequipa distrito lote inversion cotizando proyectos') ||
+    (matchText('diagnostico perfilamiento preguntas no negociable arequipa distrito lote inversion cotizando proyectos necesidad interes autonomia decision capacidad compra cuota inicial ocupacion proyecto') ||
       FICHA_TECNICA_FIELDS.some((f) => matchText(f.label) || matchText(f.pregunta) || matchText(f.placeholder)))
 
   const showPaso3 = (activeTab === 'todos' || activeTab === 'paso3') &&
@@ -539,7 +539,7 @@ Para darte una cifra exacta y no un aproximado genérico, cuéntame:
               <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 p-2.5 rounded-lg text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
                 <Target size={14} className="text-amber-600 shrink-0 mt-0.5" />
                 <p>
-                  <span className="font-bold">Objetivo:</span> identificar qué tipo de lote busca el cliente, su ubicación, si compara proyectos y en qué plazo planea adquirirlo (sincronizado con la Ficha Técnica del lead).
+                  <span className="font-bold">Objetivo:</span> identificar proyecto de interés, necesidad, tipo de lote, ocupación, cuota inicial, autonomía de decisión, ubicación, competencia y plazo de compra (sincronizado con la Ficha Técnica del lead).
                 </p>
               </div>
 

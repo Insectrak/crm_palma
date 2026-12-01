@@ -8,12 +8,20 @@
  *   - Botones: Guardar permisos / Nuevo rol / Eliminar (solo customs).
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Save, Shield, Plus, Trash2, X as XIcon, Lock, AlertCircle, Users, EyeOff, Eye, Edit3, ArrowRightLeft, Search, Check, Globe } from 'lucide-react'
+import { Save, Shield, Plus, Trash2, X as XIcon, Lock, AlertCircle, Users, EyeOff, Eye, Edit3, ArrowRightLeft, Search, Check, Globe, PanelLeft, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import SafeTextInput from '@/components/ui/SafeTextInput'
 import api from '@/lib/api'
+import useAuthStore from '@/store/authStore'
 import { PERMISSION_GROUPS } from '@/lib/permissions'
 import { FIELD_CATALOG } from '@/lib/fieldCatalog'
+import {
+  SIDEBAR_MENU_ITEMS,
+  MENU_ITEM_LABELS,
+  MENU_PERM_PREFIX,
+  getMenuPermKey,
+  getRoleEditorDefaultVisibility,
+} from '@/lib/menuCatalog'
 import ApplyChangesPreviewDialog from '@/components/shared/ApplyChangesPreviewDialog'
 import UnsavedChangesGuard from '@/components/shared/UnsavedChangesGuard'
 
@@ -50,6 +58,12 @@ function permLabel(key, currentPerms = {}) {
   if (key === 'asignacion.allowed_users') {
     const count = (currentPerms['asignacion.allowed_users'] || []).length
     return `Usuarios autorizados para asignar leads (${count} seleccionados)`
+  }
+  if (key.startsWith(MENU_PERM_PREFIX)) {
+    const label = MENU_ITEM_LABELS[key] || key
+    const val = currentPerms[key]
+    const modeLabel = val === true ? 'Mostrar' : val === false ? 'Ocultar' : 'Automático'
+    return `Menú izquierdo · ${label} (${modeLabel})`
   }
   return PERMISSION_LABELS[key] || FIELD_LABELS[key] || key
 }
@@ -203,13 +217,39 @@ export default function RolesPage() {
     })
   }
 
+  function setMenuVisibility(itemKey, mode) {
+    const k = getMenuPermKey(itemKey)
+    setPerms((p) => {
+      const next = { ...p }
+      if (mode === 'auto') {
+        delete next[k]
+      } else if (mode === 'show') {
+        next[k] = true
+      } else if (mode === 'hide') {
+        next[k] = false
+      }
+      return next
+    })
+  }
+
+  function resetAllMenuOverrides() {
+    setPerms((p) => {
+      const next = { ...p }
+      for (const k of Object.keys(next)) {
+        if (k.startsWith(MENU_PERM_PREFIX)) delete next[k]
+      }
+      return next
+    })
+  }
+
   async function applyPermissions() {
     if (selectedId === null) return
     setSaving(true)
     setMsg(null)
     try {
       await api.patch(`/api/roles/${selectedId}/permissions`, { permissions: perms })
-      setMsg({ tipo: 'ok', texto: 'Permisos actualizados. Los usuarios verán el cambio al volver a iniciar sesión.' })
+      await useAuthStore.getState().refreshPermissions().catch(() => {})
+      setMsg({ tipo: 'ok', texto: 'Permisos actualizados. Los usuarios verán el cambio al instante o en su próxima actualización.' })
       setShowPreview(false)
       await load()
     } catch (e) {
@@ -244,6 +284,18 @@ export default function RolesPage() {
         const bUsers = Array.isArray(before) ? [...before].sort().join(',') : ''
         const aUsers = Array.isArray(after) ? [...after].sort().join(',') : ''
         if (bUsers !== aUsers && perms['asignacion.manage'] && perms['asignacion.scope'] === 'personalizado') {
+          adds.push(k)
+        }
+        continue
+      }
+
+      if (k.startsWith(MENU_PERM_PREFIX)) {
+        const beforeMode = before === true ? 'show' : before === false ? 'hide' : 'auto'
+        const afterMode = after === true ? 'show' : after === false ? 'hide' : 'auto'
+        if (beforeMode === afterMode) continue
+        if (afterMode === 'hide' || (beforeMode === 'show' && afterMode === 'auto')) {
+          removes.push(k)
+        } else {
           adds.push(k)
         }
         continue
@@ -738,6 +790,115 @@ export default function RolesPage() {
                     </div>
                   </div>
                 ))}
+
+                {/* Visibilidad personalizada del menú lateral izquierdo */}
+                <div className="pt-4 border-t border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                        <PanelLeft size={13} className="text-indigo-500" />
+                        Elementos del menú izquierdo
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Elige qué secciones del menú lateral puede ver este rol. En <strong>Auto</strong> sigue los permisos generales; usa <strong>Mostrar</strong> u <strong>Ocultar</strong> para forzar su visibilidad.
+                      </p>
+                    </div>
+                    {!perms._all && Object.keys(perms).some((k) => k.startsWith(MENU_PERM_PREFIX)) && (
+                      <button
+                        type="button"
+                        onClick={resetAllMenuOverrides}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800 px-2.5 py-1 rounded-md border border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50 transition-colors"
+                      >
+                        <RotateCcw size={12} />
+                        Restaurar todo a Auto
+                      </button>
+                    )}
+                  </div>
+
+                  {perms._all === true ? (
+                    <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+                      <AlertCircle size={14} className="shrink-0" />
+                      <span>Este rol tiene acceso total (<code className="bg-amber-100 px-1 rounded">_all</code>), por lo que siempre ve todos los elementos del menú izquierdo.</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {[
+                        { id: 'daily', title: 'Operación diaria' },
+                        { id: 'mgmt', title: 'Gestión' },
+                      ].map((grp) => {
+                        const grpItems = SIDEBAR_MENU_ITEMS.filter((it) => it.group === grp.id)
+                        return (
+                          <div key={grp.id} className="border border-slate-200/80 rounded-lg overflow-hidden bg-white">
+                            <div className="px-3 py-2 bg-slate-50 border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                              {grp.title}
+                            </div>
+                            <div className="divide-y divide-slate-100">
+                              {grpItems.map((item) => {
+                                const mKey = getMenuPermKey(item.key)
+                                const rawVal = perms[mKey]
+                                const mode = rawVal === true ? 'show' : rawVal === false ? 'hide' : 'auto'
+                                const autoVisible = getRoleEditorDefaultVisibility(item, selected?.name, perms)
+                                const effectiveVisible = mode === 'show' ? true : mode === 'hide' ? false : autoVisible
+
+                                return (
+                                  <div
+                                    key={item.key}
+                                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 hover:bg-slate-50/80 text-xs"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                        effectiveVisible
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                          : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                      }`}>
+                                        {effectiveVisible ? <Eye size={10} /> : <EyeOff size={10} />}
+                                        {effectiveVisible ? 'Visible' : 'Oculto'}
+                                      </span>
+                                      <span className="font-medium text-slate-800 truncate">{item.label}</span>
+                                      <code className="text-[10px] text-slate-400 hidden sm:inline">{item.path}</code>
+                                      {item.adminOnly && mode === 'show' && selected?.name !== 'admin' && (
+                                        <span
+                                          className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200"
+                                          title="Algunos endpoints de este módulo validan rol admin en el servidor"
+                                        >
+                                          API solo admin
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100/80 p-0.5 shrink-0">
+                                      {[
+                                        { id: 'auto', label: 'Auto', activeCls: 'bg-white text-slate-900 shadow-2xs' },
+                                        { id: 'show', label: 'Mostrar', activeCls: 'bg-emerald-600 text-white shadow-2xs' },
+                                        { id: 'hide', label: 'Ocultar', activeCls: 'bg-rose-600 text-white shadow-2xs' },
+                                      ].map((opt) => {
+                                        const isActive = mode === opt.id
+                                        return (
+                                          <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => setMenuVisibility(item.key, opt.id)}
+                                            className={`px-2 py-1 rounded text-[11px] font-medium transition-all cursor-pointer ${
+                                              isActive
+                                                ? opt.activeCls
+                                                : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                          >
+                                            {opt.label}
+                                          </button>
+                                        )
+                                      })}
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
 
                 {/* Field-Level Security (ADR-0011 Sprint 5).
                     Patrón patrón estándar FLS: por cada objeto, definimos qué fields

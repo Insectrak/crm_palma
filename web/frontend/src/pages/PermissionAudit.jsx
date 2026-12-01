@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button'
 import LoadingSpinner from '@/components/shared/LoadingSpinner'
 import api from '@/lib/api'
 
+import { MENU_ITEM_LABELS, MENU_PERM_PREFIX } from '@/lib/menuCatalog'
+
 const ACTION_LABELS = {
   'role.create':       { label: 'Rol creado',           color: 'bg-green-100 text-green-800' },
   'role.update_perms': { label: 'Permisos modificados', color: 'bg-blue-100 text-blue-800' },
@@ -41,6 +43,19 @@ function diffPermissions(before, after) {
   const removed = []
   const allKeys = new Set([...Object.keys(beforePerms), ...Object.keys(afterPerms)])
   for (const k of allKeys) {
+    if (k.startsWith(MENU_PERM_PREFIX)) {
+      const bVal = beforePerms[k]
+      const aVal = afterPerms[k]
+      const bMode = bVal === true ? 'show' : bVal === false ? 'hide' : 'auto'
+      const aMode = aVal === true ? 'show' : aVal === false ? 'hide' : 'auto'
+      if (bMode === aMode) continue
+      const label = MENU_ITEM_LABELS[k] || k
+      if (aMode === 'show') added.push(`Menú ${label} (Mostrar)`)
+      else if (aMode === 'hide') removed.push(`Menú ${label} (Ocultar)`)
+      else if (bMode === 'hide') added.push(`Menú ${label} (Auto)`)
+      else removed.push(`Menú ${label} (Auto)`)
+      continue
+    }
     const wasOn = beforePerms[k] === true
     const isOn = afterPerms[k] === true
     if (!wasOn && isOn) added.push(k)

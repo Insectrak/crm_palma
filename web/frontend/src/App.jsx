@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import useAuthStore from '@/store/authStore'
 import useBrandStore from '@/store/brandStore'
 import { hasPermission } from '@/lib/permissions'
+import { getFirstAccessibleMenuPath, getMenuPermKey } from '@/lib/menuCatalog'
 import { lazyWithReload } from '@/lib/lazyWithReload'
 import Layout from '@/components/layout/Layout'
 import Login from '@/pages/Login'
@@ -69,12 +70,51 @@ function PrivateRoute({ children }) {
  * — un rol custom "Sin Acceso" debe bloquear realmente todo, no solo verse
  * como bloqueado.
  */
-function PermissionRoute({ children, permission, legacyRoles = [] }) {
+function PermissionRoute({
+  children,
+  permission = null,
+  legacyRoles = [],
+  menuKey = null,
+  allowByDefault = false,
+}) {
   const { user } = useAuthStore()
-  if (hasPermission(user, permission)) return children
+  const role = user?.role
+  const perms = user?.permissions || {}
+  const isAdminBypass = role === 'admin' || perms._all === true
+
+  if (isAdminBypass) return children
+
+  if (menuKey) {
+    const override = perms[getMenuPermKey(menuKey)]
+    if (override === false) {
+      const fallback = getFirstAccessibleMenuPath(user)
+      if (fallback && fallback !== window.location.pathname) {
+        return <Navigate to={fallback} replace />
+      }
+      return (
+        <div className="p-8 text-center text-sm text-slate-500">
+          No tienes acceso a esta sección del menú. Contacta a un administrador.
+        </div>
+      )
+    }
+    if (override === true) return children
+  }
+
+  if (allowByDefault) return children
+  if (permission && hasPermission(user, permission)) return children
   const hasCustomRole = user?.role_id != null
-  if (!hasCustomRole && user?.role && legacyRoles.includes(user.role)) return children
+  if (!hasCustomRole && role && legacyRoles.includes(role)) return children
+
+  const fallback = getFirstAccessibleMenuPath(user)
+  if (fallback && fallback !== window.location.pathname) {
+    return <Navigate to={fallback} replace />
+  }
   return <Navigate to="/dashboard" replace />
+}
+
+function HomeRedirect() {
+  const { user } = useAuthStore()
+  return <Navigate to={getFirstAccessibleMenuPath(user)} replace />
 }
 
 /**
@@ -125,17 +165,24 @@ export default function App() {
                 </PrivateRoute>
               }
             >
-              {/* Redirección raíz → dashboard */}
-              <Route index element={<Navigate to="/dashboard" replace />} />
+              {/* Redirección raíz → primer módulo visible */}
+              <Route index element={<HomeRedirect />} />
 
               {/* Dashboard principal */}
-              <Route path="dashboard" element={<Dashboard />} />
+              <Route
+                path="dashboard"
+                element={
+                  <PermissionRoute menuKey="inicio" allowByDefault>
+                    <Dashboard />
+                  </PermissionRoute>
+                }
+              />
 
               {/* Módulo de Leads */}
               <Route
                 path="leads"
                 element={
-                  <PermissionRoute permission="leads.view" legacyRoles={['admin', 'supervisor', 'asesor']}>
+                  <PermissionRoute permission="leads.view" legacyRoles={['admin', 'supervisor', 'asesor']} menuKey="leads">
                     <Leads />
                   </PermissionRoute>
                 }
@@ -159,17 +206,17 @@ export default function App() {
               <Route
                 path="leads/:id"
                 element={
-                  <PermissionRoute permission="leads.view" legacyRoles={['admin', 'supervisor', 'asesor']}>
+                  <PermissionRoute permission="leads.view" legacyRoles={['admin', 'supervisor', 'asesor']} menuKey="leads">
                     <LeadDetalle />
                   </PermissionRoute>
                 }
               />
 
-              {/* Asignación — exclusivo para rol admin */}
+              {/* Asignación — exclusivo para rol admin (o habilitado por menú) */}
               <Route
                 path="asignacion"
                 element={
-                  <PermissionRoute permission="asignacion.manage" legacyRoles={['admin']}>
+                  <PermissionRoute permission="asignacion.manage" legacyRoles={['admin']} menuKey="asignacion">
                     <Asignacion />
                   </PermissionRoute>
                 }
@@ -179,7 +226,7 @@ export default function App() {
               <Route
                 path="carga-masiva"
                 element={
-                  <PermissionRoute permission="leads.create" legacyRoles={['admin', 'supervisor', 'asesor']}>
+                  <PermissionRoute permission="leads.create" legacyRoles={['admin', 'supervisor', 'asesor']} menuKey="carga_masiva">
                     <CargaMasiva />
                   </PermissionRoute>
                 }
@@ -190,7 +237,7 @@ export default function App() {
               <Route
                 path="reportes"
                 element={
-                  <PermissionRoute permission="reportes.view" legacyRoles={['admin', 'supervisor']}>
+                  <PermissionRoute permission="reportes.view" legacyRoles={['admin', 'supervisor']} menuKey="reportes">
                     <ReportesHome />
                   </PermissionRoute>
                 }
@@ -199,7 +246,7 @@ export default function App() {
               <Route
                 path="reportes-especiales"
                 element={
-                  <PermissionRoute permission="admin.all" legacyRoles={['admin']}>
+                  <PermissionRoute permission="admin.all" legacyRoles={['admin']} menuKey="reportes_especiales">
                     <ReportesEspeciales />
                   </PermissionRoute>
                 }
@@ -207,7 +254,7 @@ export default function App() {
               <Route
                 path="dashboards"
                 element={
-                  <PermissionRoute permission="dashboards.view" legacyRoles={['admin', 'supervisor']}>
+                  <PermissionRoute permission="dashboards.view" legacyRoles={['admin', 'supervisor']} menuKey="dashboards">
                     <Dashboards />
                   </PermissionRoute>
                 }
@@ -215,7 +262,7 @@ export default function App() {
               <Route
                 path="dashboard-jefatura"
                 element={
-                  <PermissionRoute permission="dashboards.view" legacyRoles={['admin', 'supervisor']}>
+                  <PermissionRoute permission="dashboards.view" legacyRoles={['admin', 'supervisor']} menuKey="dashboard_jefatura">
                     <DashboardJefatura />
                   </PermissionRoute>
                 }
@@ -224,7 +271,7 @@ export default function App() {
               <Route
                 path="supervision-control"
                 element={
-                  <PermissionRoute permission="admin.all" legacyRoles={['admin']}>
+                  <PermissionRoute permission="admin.all" legacyRoles={['admin']} menuKey="supervision_control">
                     <DashboardSupervisionControl />
                   </PermissionRoute>
                 }
@@ -233,7 +280,7 @@ export default function App() {
               <Route
                 path="gestion-lotes"
                 element={
-                  <PermissionRoute permission="admin.all" legacyRoles={['admin']}>
+                  <PermissionRoute permission="admin.all" legacyRoles={['admin']} menuKey="gestion_lotes">
                     <GestionLotes />
                   </PermissionRoute>
                 }
@@ -243,7 +290,7 @@ export default function App() {
               <Route
                 path="estrategias-externas"
                 element={
-                  <PermissionRoute permission="dashboards.view" legacyRoles={['admin', 'supervisor']}>
+                  <PermissionRoute permission="dashboards.view" legacyRoles={['admin', 'supervisor']} menuKey="estrategias_externas">
                     <EstrategiasExternas />
                   </PermissionRoute>
                 }
@@ -252,7 +299,7 @@ export default function App() {
               <Route
                 path="reciclaje-tmk"
                 element={
-                  <PermissionRoute permission="leads.manage" legacyRoles={['admin', 'supervisor']}>
+                  <PermissionRoute permission="leads.manage" legacyRoles={['admin', 'supervisor']} menuKey="bolsa_tmk">
                     <BolsaReciclajeTMK />
                   </PermissionRoute>
                 }
@@ -261,7 +308,7 @@ export default function App() {
               <Route
                 path="reportes-operativos"
                 element={
-                  <PermissionRoute permission="reportes.view" legacyRoles={['admin', 'supervisor']}>
+                  <PermissionRoute permission="reportes.view" legacyRoles={['admin', 'supervisor']} menuKey="reportes">
                     <Reportes />
                   </PermissionRoute>
                 }
@@ -269,7 +316,7 @@ export default function App() {
               <Route
                 path="reportes-avanzados"
                 element={
-                  <PermissionRoute permission="reportes.view" legacyRoles={['admin', 'supervisor']}>
+                  <PermissionRoute permission="reportes.view" legacyRoles={['admin', 'supervisor']} menuKey="reportes">
                     <ReportesV2 />
                   </PermissionRoute>
                 }
@@ -279,33 +326,47 @@ export default function App() {
               <Route
                 path="metas"
                 element={
-                  <PermissionRoute permission="metas.view" legacyRoles={['admin', 'supervisor']}>
+                  <PermissionRoute permission="metas.view" legacyRoles={['admin', 'supervisor']} menuKey="metas">
                     <Metas />
                   </PermissionRoute>
                 }
               />
 
               {/* Llamadas — todos los roles (backend filtra por rol) */}
-              <Route path="llamadas" element={<Llamadas />} />
+              <Route
+                path="llamadas"
+                element={
+                  <PermissionRoute menuKey="llamadas" allowByDefault>
+                    <Llamadas />
+                  </PermissionRoute>
+                }
+              />
 
               {/* Agenda */}
               <Route
                 path="agenda"
                 element={
-                  <PermissionRoute permission="agenda.view" legacyRoles={['admin', 'supervisor', 'asesor']}>
+                  <PermissionRoute permission="agenda.view" legacyRoles={['admin', 'supervisor', 'asesor']} menuKey="agenda">
                     <Agenda />
                   </PermissionRoute>
                 }
               />
 
               {/* Chat WhatsApp — todos los roles (backend filtra por rol) */}
-              <Route path="chat" element={<Chat />} />
+              <Route
+                path="chat"
+                element={
+                  <PermissionRoute menuKey="chat" allowByDefault>
+                    <Chat />
+                  </PermissionRoute>
+                }
+              />
 
               {/* Formularios públicos — admin/supervisor legacy o roles con formularios.manage */}
               <Route
                 path="formularios"
                 element={
-                  <PermissionRoute permission="formularios.manage" legacyRoles={['admin', 'supervisor']}>
+                  <PermissionRoute permission="formularios.manage" legacyRoles={['admin', 'supervisor']} menuKey="formularios">
                     <Formularios />
                   </PermissionRoute>
                 }
@@ -315,7 +376,7 @@ export default function App() {
               <Route
                 path="historicos"
                 element={
-                  <PermissionRoute permission="historicos.view" legacyRoles={['admin']}>
+                  <PermissionRoute permission="historicos.view" legacyRoles={['admin']} menuKey="historicos">
                     <Historicos />
                   </PermissionRoute>
                 }
@@ -325,7 +386,7 @@ export default function App() {
               <Route
                 path="leads-inactivos"
                 element={
-                  <PermissionRoute permission="leads.delete" legacyRoles={['admin']}>
+                  <PermissionRoute permission="leads.delete" legacyRoles={['admin']} menuKey="papelera_leads">
                     <PapeleraLeads />
                   </PermissionRoute>
                 }
@@ -335,7 +396,7 @@ export default function App() {
               <Route
                 path="rotacion"
                 element={
-                  <PermissionRoute permission="rotacion.manage" legacyRoles={['admin']}>
+                  <PermissionRoute permission="rotacion.manage" legacyRoles={['admin']} menuKey="rotacion">
                     <Rotacion />
                   </PermissionRoute>
                 }
@@ -345,7 +406,7 @@ export default function App() {
               <Route
                 path="leads-campanas"
                 element={
-                  <PermissionRoute permission="rotacion.manage" legacyRoles={['admin']}>
+                  <PermissionRoute permission="rotacion.manage" legacyRoles={['admin']} menuKey="leads_campanas">
                     <LeadsCampanas />
                   </PermissionRoute>
                 }
@@ -355,7 +416,7 @@ export default function App() {
               <Route
                 path="integraciones"
                 element={
-                  <PermissionRoute permission="integraciones.manage">
+                  <PermissionRoute permission="integraciones.manage" menuKey="integraciones">
                     <Integraciones />
                   </PermissionRoute>
                 }
@@ -365,7 +426,7 @@ export default function App() {
               <Route
                 path="rendimiento-ads"
                 element={
-                  <PermissionRoute permission="dashboards.view">
+                  <PermissionRoute permission="dashboards.view" menuKey="rendimiento_ads">
                     <Pixel />
                   </PermissionRoute>
                 }
@@ -396,8 +457,8 @@ export default function App() {
               <Route path="usuarios" element={<Navigate to="/configuracion?tab=usuarios" replace />} />
             </Route>
 
-            {/* Cualquier ruta desconocida → dashboard */}
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            {/* Cualquier ruta desconocida → primer módulo visible */}
+            <Route path="*" element={<HomeRedirect />} />
           </Routes>
         </Suspense>
       </UndoToastProvider>

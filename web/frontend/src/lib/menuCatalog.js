@@ -1,0 +1,120 @@
+/**
+ * Catálogo centralizado de elementos del menú lateral izquierdo (Sidebar)
+ * y helpers de visibilidad por rol / permisos.
+ *
+ * Convención en `auth.roles.permissions`:
+ *   - `menu.<key>` ausente (`undefined`) -> comportamiento automático por permisos/rol.
+ *   - `menu.<key> === true`             -> mostrar explícitamente el ítem en el menú.
+ *   - `menu.<key> === false`            -> ocultar explícitamente el ítem en el menú.
+ *
+ * Admin legacy (`role === 'admin'`) y roles con `_all === true` mantienen acceso total.
+ */
+
+export const SIDEBAR_MENU_ITEMS = [
+  // ── Operación diaria ─────────────────────────────────────────
+  { key: 'inicio', label: 'Inicio', path: '/dashboard', group: 'daily', permissionKey: null, roles: null },
+  { key: 'leads', label: 'Leads', path: '/leads', group: 'daily', permissionKey: 'leads.view', roles: null },
+  { key: 'agenda', label: 'Agenda', path: '/agenda', group: 'daily', permissionKey: 'agenda.view', roles: null },
+  { key: 'chat', label: 'Chat', path: '/chat', group: 'daily', permissionKey: 'chat.view', roles: null },
+  { key: 'llamadas', label: 'Llamadas', path: '/llamadas', group: 'daily', permissionKey: 'llamadas.view', roles: null },
+  { key: 'carga_masiva', label: 'Carga Masiva', path: '/carga-masiva', group: 'daily', permissionKey: 'carga_masiva.use', roles: null },
+  // ── Gestión ──────────────────────────────────────────────────
+  { key: 'supervision_control', label: 'Supervisión y Control', path: '/supervision-control', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'gestion_lotes', label: 'Gestión de Lotes', path: '/gestion-lotes', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'dashboard_jefatura', label: 'Panel Jefatura', path: '/dashboard-jefatura', group: 'mgmt', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'], requiresJefaturaFlag: true },
+  { key: 'bolsa_tmk', label: 'Bolsa TMK', path: '/reciclaje-tmk', group: 'mgmt', permissionKey: 'leads.manage', roles: ['admin', 'supervisor'] },
+  { key: 'historicos', label: 'Histórico', path: '/historicos', group: 'mgmt', permissionKey: 'historicos.view', roles: ['admin'] },
+  { key: 'papelera_leads', label: 'Papelera Leads', path: '/leads-inactivos', group: 'mgmt', permissionKey: 'leads.delete', roles: ['admin'] },
+  { key: 'asignacion', label: 'Asignación', path: '/asignacion', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'formularios', label: 'Formularios', path: '/formularios', group: 'mgmt', permissionKey: 'formularios.manage', roles: ['admin', 'supervisor'] },
+  { key: 'reportes', label: 'Reportes', path: '/reportes', group: 'mgmt', permissionKey: 'reportes.view', roles: null },
+  { key: 'reportes_especiales', label: 'Reportería Especial', path: '/reportes-especiales', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'dashboards', label: 'Dashboards', path: '/dashboards', group: 'mgmt', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'] },
+  { key: 'metas', label: 'Metas', path: '/metas', group: 'mgmt', permissionKey: 'metas.view', roles: ['admin', 'supervisor'] },
+  { key: 'leads_campanas', label: 'Leads Campañas', path: '/leads-campanas', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'estrategias_externas', label: 'Estrategias externas', path: '/estrategias-externas', group: 'mgmt', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'] },
+  { key: 'rotacion', label: 'Reparto leads', path: '/rotacion', group: 'mgmt', permissionKey: 'rotacion.manage', roles: ['admin'] },
+  { key: 'rendimiento_ads', label: 'Rendimiento de Ads', path: '/rendimiento-ads', group: 'mgmt', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'] },
+  { key: 'integraciones', label: 'Integraciones', path: '/integraciones', group: 'mgmt', permissionKey: 'integraciones.manage', roles: ['admin'] },
+]
+
+export const MENU_PERM_PREFIX = 'menu.'
+
+export function getMenuPermKey(itemKey) {
+  return `${MENU_PERM_PREFIX}${itemKey}`
+}
+
+export const MENU_ITEM_LABELS = Object.fromEntries(
+  SIDEBAR_MENU_ITEMS.map((item) => [getMenuPermKey(item.key), item.label])
+)
+
+/**
+ * Calcula la visibilidad automática (sin overrides `menu.*`) de un ítem del sidebar.
+ */
+export function getDefaultMenuItemVisibility(
+  item,
+  { role = 'asesor', perms = {}, hasCustomRole = false, jefaturaAcceso = false } = {}
+) {
+  if (role === 'admin' || perms._all === true) return true
+  if (item.adminOnly) return false
+  if (item.requiresJefaturaFlag) return Boolean(jefaturaAcceso)
+  if (hasCustomRole) {
+    if (!item.permissionKey) return true
+    return perms[item.permissionKey] === true
+  }
+  return !item.roles || item.roles.includes(role)
+}
+
+/**
+ * Determina si un ítem del menú lateral debe mostrarse al usuario autenticado.
+ * Prioriza el override explícito `permissions['menu.<key>']` cuando existe.
+ */
+export function isMenuItemVisible(item, user, { jefaturaAcceso = false } = {}) {
+  if (!user || !item) return false
+  const role = user.role || 'asesor'
+  const perms = user.permissions || {}
+  if (role === 'admin' || perms._all === true) return true
+
+  const override = perms[getMenuPermKey(item.key)]
+  if (override === false) return false
+  if (override === true) return true
+
+  const hasCustomRole =
+    user.role_id != null ||
+    (perms && Object.keys(perms).length > 0)
+
+  return getDefaultMenuItemVisibility(item, {
+    role,
+    perms,
+    hasCustomRole,
+    jefaturaAcceso,
+  })
+}
+
+/**
+ * Estima la visibilidad por defecto en el editor de Roles (sin usuario concreto).
+ */
+export function getRoleEditorDefaultVisibility(item, roleName, perms = {}) {
+  if (roleName === 'admin' || perms._all === true) return true
+  if (item.adminOnly) return false
+  if (item.requiresJefaturaFlag) return roleName === 'supervisor' && perms[item.permissionKey] === true
+
+  const hasExplicitModulePerms = Object.entries(perms).some(
+    ([k, v]) => !k.startsWith(MENU_PERM_PREFIX) && !k.startsWith('field.') && v === true
+  )
+  const isLegacyNamedRole = roleName === 'supervisor' || roleName === 'asesor'
+  if (hasExplicitModulePerms || !isLegacyNamedRole) {
+    if (!item.permissionKey) return true
+    return perms[item.permissionKey] === true
+  }
+  return !item.roles || item.roles.includes(roleName)
+}
+
+/**
+ * Devuelve la primera ruta visible en el menú lateral para el usuario.
+ * Útil como fallback si "Inicio" (/dashboard) fue ocultado para su rol.
+ */
+export function getFirstAccessibleMenuPath(user, options = {}) {
+  const first = SIDEBAR_MENU_ITEMS.find((item) => isMenuItemVisible(item, user, options))
+  return first?.path || '/dashboard'
+}

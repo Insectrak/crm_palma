@@ -12,46 +12,38 @@ import useAuthStore from '@/store/authStore'
 import useBrandStore from '@/store/brandStore'
 import api from '@/lib/api'
 import { safeLocal } from '@/lib/safeStorage'
+import { SIDEBAR_MENU_ITEMS, isMenuItemVisible } from '@/lib/menuCatalog'
 
-// Ordenado por frecuencia de uso y agrupado por propósito (UX: Fitts + Gestalt).
-// Bloque 1 — Operación diaria (todos los roles).
-// Bloque 2 — Gestión administrativa (supervisor/admin).
-//
-// ADR-0011 — Cada item declara `permissionKey` (formato resource.action).
-// Si el usuario tiene `permissions` custom en el JWT, el filtro usa esa
-// como fuente de verdad. Si no (usuario legacy sin role_id), cae al
-// filtro por `roles` array (comportamiento previo, sin breaking changes).
-const ALL_MENU_ITEMS = [
-  // ── Operación diaria ─────────────────────────────────────────
-  // V070.110 — "Inicio" (no "Dashboard") para no confundir con "Dashboards"
-  // (plural). Patron patrón estándar/patrón estándar: el home personal del usuario
-  // se llama "Home/Inicio", los paneles combinados son "Dashboards".
-  { label: 'Inicio', icon: Home, path: '/dashboard', roles: null, group: 'daily', permissionKey: null },
-  { label: 'Leads', icon: Users2, path: '/leads', roles: null, group: 'daily', permissionKey: 'leads.view' },
-  { label: 'Agenda', icon: CalendarDays, path: '/agenda', roles: null, group: 'daily', permissionKey: 'agenda.view' },
-  { label: 'Chat', icon: MessageCircle, path: '/chat', roles: null, group: 'daily', permissionKey: 'chat.view' },
-  { label: 'Llamadas', icon: Phone, path: '/llamadas', roles: null, group: 'daily', permissionKey: 'llamadas.view' },
-  { label: 'Carga Masiva', icon: Upload, path: '/carga-masiva', roles: null, group: 'daily', permissionKey: 'carga_masiva.use' },
-  // ── Gestión (supervisor/admin) ──────────────────────────────
-  { label: 'Supervisión y Control', icon: ShieldCheck, path: '/supervision-control', roles: ['admin'], group: 'mgmt', permissionKey: null },
-  { label: 'Gestión de Lotes', icon: FileSpreadsheet, path: '/gestion-lotes', roles: ['admin'], group: 'mgmt', permissionKey: null },
-  { label: 'Panel Jefatura', icon: LayoutDashboard, path: '/dashboard-jefatura', roles: ['admin', 'supervisor'], group: 'mgmt', permissionKey: 'dashboards.view' },
-  { label: 'Bolsa TMK', icon: RotateCcw, path: '/reciclaje-tmk', roles: ['admin', 'supervisor'], group: 'mgmt', permissionKey: 'leads.manage' },
-  { label: 'Histórico', icon: Archive, path: '/historicos', roles: ['admin'], group: 'mgmt', permissionKey: 'historicos.view' },
-  { label: 'Papelera Leads', icon: Trash2, path: '/leads-inactivos', roles: ['admin'], group: 'mgmt', permissionKey: 'leads.delete' },
-  { label: 'Asignación', icon: UserPlus, path: '/asignacion', roles: ['admin'], group: 'mgmt', permissionKey: null },
-  { label: 'Formularios', icon: FileText, path: '/formularios', roles: ['admin', 'supervisor'], group: 'mgmt', permissionKey: 'formularios.manage' },
-  // V070.109 — patrón estándar: un solo "Reportes" landing + "Dashboards"
-  { label: 'Reportes', icon: BarChart2, path: '/reportes', roles: null, group: 'mgmt', permissionKey: 'reportes.view' },
-  { label: 'Reportería Especial', icon: Sparkles, path: '/reportes-especiales', roles: ['admin'], group: 'mgmt', permissionKey: null },
-  { label: 'Dashboards', icon: LayoutGrid, path: '/dashboards', roles: ['admin', 'supervisor'], group: 'mgmt', permissionKey: 'dashboards.view' },
-  { label: 'Metas', icon: Target, path: '/metas', roles: ['admin', 'supervisor'], group: 'mgmt', permissionKey: 'metas.view' },
-  { label: 'Leads Campañas', icon: Megaphone, path: '/leads-campanas', roles: ['admin'], group: 'mgmt', permissionKey: null },
-  { label: 'Estrategias externas', icon: Compass, path: '/estrategias-externas', roles: ['admin', 'supervisor'], group: 'mgmt', permissionKey: 'dashboards.view' },
-  { label: 'Reparto leads', icon: Shuffle, path: '/rotacion', roles: ['admin'], group: 'mgmt', permissionKey: 'rotacion.manage' },
-  { label: 'Rendimiento de Ads', icon: Activity, path: '/rendimiento-ads', roles: ['admin', 'supervisor'], group: 'mgmt', permissionKey: 'dashboards.view' },
-  { label: 'Integraciones', icon: Plug, path: '/integraciones', roles: ['admin'], group: 'mgmt', permissionKey: 'integraciones.manage' },
-]
+const MENU_ICONS = {
+  inicio: Home,
+  leads: Users2,
+  agenda: CalendarDays,
+  chat: MessageCircle,
+  llamadas: Phone,
+  carga_masiva: Upload,
+  supervision_control: ShieldCheck,
+  gestion_lotes: FileSpreadsheet,
+  dashboard_jefatura: LayoutDashboard,
+  bolsa_tmk: RotateCcw,
+  historicos: Archive,
+  papelera_leads: Trash2,
+  asignacion: UserPlus,
+  formularios: FileText,
+  reportes: BarChart2,
+  reportes_especiales: Sparkles,
+  dashboards: LayoutGrid,
+  metas: Target,
+  leads_campanas: Megaphone,
+  estrategias_externas: Compass,
+  rotacion: Shuffle,
+  rendimiento_ads: Activity,
+  integraciones: Plug,
+}
+
+const ALL_MENU_ITEMS = SIDEBAR_MENU_ITEMS.map((item) => ({
+  ...item,
+  icon: MENU_ICONS[item.key],
+}))
 
 // V070.55 — Tooltip rediseñado al patrón estándar:
 //   - Fondo blanco con borde sutil + sombra profunda (en lugar de negro
@@ -170,26 +162,6 @@ function Sidebar() {
   }, [])
 
   const role = user?.role || 'asesor'
-  const perms = user?.permissions || {}
-  // ADR-0011 + V088 — Si el usuario tiene `role_id` asignado (rol custom del
-  // nuevo sistema), ESE es la fuente de verdad SIEMPRE, incluso si su
-  // permissions JSONB está vacío. Asignarle un rol custom "Sin Acceso" con
-  // permissions={} debe BLOQUEARLE TODO, no caer al filtro legacy.
-  //
-  // V5.73.6 — Adicionalmente, si el user tiene permissions JSONB no vacío
-  // (vino del fallback al rol built-in en /auth/me/permissions cuando
-  // u.role_id IS NULL, fix V5.73.4), también entramos al branch estricto.
-  // Sin esta condición, usuarios legacy seguían viendo módulos a los que
-  // el admin les quito permisos porque role_id seguía NULL.
-  //
-  // El fallback al filtro por roles legacy solo aplica para usuarios SIN
-  // role_id Y SIN permissions efectivos (caso raro, usuario completamente
-  // huérfano del sistema de permisos).
-  const hasCustomRole =
-    user?.role_id != null ||
-    (perms && Object.keys(perms).length > 0)
-  const allBypass = role === 'admin' || perms._all === true
-
   const [jefaturaAcceso, setJefaturaAcceso] = useState(false)
 
   useEffect(() => {
@@ -200,36 +172,9 @@ function Sidebar() {
     }
   }, [role])
 
-  const visibleItems = ALL_MENU_ITEMS.filter(item => {
-    if (item.path === '/supervision-control') {
-      return role === 'admin'
-    }
-    if (item.path === '/gestion-lotes') {
-      return role === 'admin'
-    }
-    if (item.path === '/dashboard-jefatura') {
-      return role === 'admin' || jefaturaAcceso
-    }
-    if (item.path === '/asignacion') {
-      return role === 'admin'
-    }
-    if (item.path === '/leads-campanas') {
-      return role === 'admin'
-    }
-    if (item.path === '/reportes-especiales') {
-      return role === 'admin'
-    }
-    if (allBypass) return true
-    if (hasCustomRole) {
-      // Usuario con rol custom: el rol es la fuente de verdad. Item sin
-      // permissionKey (Inicio) es universal para autenticados; el resto
-      // requiere permiso explícito = true.
-      if (!item.permissionKey) return true
-      return perms[item.permissionKey] === true
-    }
-    // Fallback legacy: filtro por roles array (usuarios sin role_id).
-    return !item.roles || item.roles.includes(role)
-  })
+  const visibleItems = ALL_MENU_ITEMS.filter((item) =>
+    isMenuItemVisible(item, user, { jefaturaAcceso })
+  )
 
   // V070.79 — UX fix: badge de "sin asignar" responsive (solo para admin).
   useEffect(() => {

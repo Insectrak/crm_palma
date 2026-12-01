@@ -59,6 +59,11 @@ FICHA_TECNICA_KEYS: dict[str, str] = {
     "ubicacion": "Ficha técnica: Ubicación actual",
     "otros_proyectos": "Ficha técnica: Otros proyectos",
     "plazo_compra": "Ficha técnica: Plazo de compra",
+    "necesidad_interes": "Ficha técnica: Necesidad e interés del cliente",
+    "autonomia_decision": "Ficha técnica: Autonomía de decisión",
+    "capacidad_compra": "Ficha técnica: Capacidad de compra (cuota inicial)",
+    "ocupacion": "Ficha técnica: Ocupación del prospecto",
+    "proyecto_interes": "Ficha técnica: Proyecto de interés",
 }
 
 

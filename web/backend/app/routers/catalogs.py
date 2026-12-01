@@ -766,6 +766,63 @@ def delete_fuente(fuente_id: int, admin: TokenData = Depends(require_admin)):
     return {"message": "Fuente desactivada"}
 
 
+# ── Proyectos inmobiliarios ─────────────────────────────────────────────────
+
+DEFAULT_PROYECTOS_EMPRESA: tuple[str, ...] = (
+    "Puerto Palmeras",
+    "Illary",
+    "La Ensenada",
+    "Paracas",
+    "Puerto Vallarta",
+    "Hacienda del Mar",
+    "Puerto Madero",
+    "Proyecto Comercial",
+)
+
+
+@router.get("/proyectos")
+def get_proyectos(current_user: TokenData = Depends(get_current_user)):
+    """Devuelve el catálogo unificado de proyectos de la empresa para selectores.
+
+    Combina la lista oficial base con los proyectos registrados en separaciones
+    y cierres de lotes (deduplicando de forma insensible a mayúsculas).
+    """
+    proyectos_by_key: dict[str, str] = {}
+    for nombre in DEFAULT_PROYECTOS_EMPRESA:
+        clean = nombre.strip()
+        if clean:
+            proyectos_by_key[clean.lower()] = clean
+
+    try:
+        with get_db() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                for tabla in ("crm.separaciones_registros", "crm.cierres_lotes_registros"):
+                    cur.execute("SELECT to_regclass(%s) IS NOT NULL AS exists", (tabla,))
+                    row = cur.fetchone()
+                    if not row or not row.get("exists"):
+                        continue
+                    cur.execute(
+                        f"""
+                        SELECT DISTINCT TRIM(proyecto) AS proyecto
+                        FROM {tabla}
+                        WHERE activo = TRUE
+                          AND TRIM(COALESCE(proyecto, '')) <> ''
+                        """
+                    )
+                    for item in cur.fetchall():
+                        proy = (item.get("proyecto") or "").strip()
+                        if proy and proy.lower() not in proyectos_by_key:
+                            proyectos_by_key[proy.lower()] = proy
+    except Exception:
+        # Fallback seguro a la lista oficial si aún no hay DB o tablas de lotes
+        pass
+
+    return [
+        {"nombre": nombre}
+        for nombre in sorted(proyectos_by_key.values(), key=lambda x: x.lower())
+    ]
+
+
 # ── Campañas ────────────────────────────────────────────────────────────────
 
 @router.get("/campanas")

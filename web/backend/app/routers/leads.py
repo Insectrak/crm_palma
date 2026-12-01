@@ -1555,7 +1555,7 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
         if calidad_in_payload:
             set_parts.append("calidad = %s")
             set_params.append(calidad_value)
-        # V124: ficha_tecnica JSONB
+        # V124 / V129 / V132: ficha_tecnica JSONB
         if ficha_tecnica_in_payload and _has_ficha_tecnica_column():
             import json
             ft_dict = ficha_tecnica_value if isinstance(ficha_tecnica_value, dict) else {}
@@ -1564,10 +1564,48 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
                 if isinstance(v, str):
                     clean_ft[k] = v.strip()
                 elif v is not None:
-                    clean_ft[k] = str(v)
+                    clean_ft[k] = str(v).strip()
+
+            if clean_ft.get("autonomia_decision"):
+                aut_norm = clean_ft["autonomia_decision"].strip().lower()
+                if aut_norm in ("si", "sí", "true", "1"):
+                    clean_ft["autonomia_decision"] = "Sí"
+                elif aut_norm in ("no", "false", "0"):
+                    clean_ft["autonomia_decision"] = "No"
+                else:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Autonomía de decisión debe ser 'Sí' o 'No'.",
+                    )
+
+            if clean_ft.get("capacidad_compra"):
+                try:
+                    cap_val = float(clean_ft["capacidad_compra"])
+                    if cap_val < 0:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="La capacidad de compra (cuota inicial) no puede ser negativa.",
+                        )
+                except ValueError:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="La capacidad de compra (cuota inicial) debe ser un valor numérico.",
+                    )
+
             is_comp = all(
                 bool(clean_ft.get(k) and str(clean_ft.get(k)).strip())
-                for k in ["tipo_lote", "uso_lote", "ubicacion", "otros_proyectos", "plazo_compra"]
+                for k in [
+                    "tipo_lote",
+                    "uso_lote",
+                    "ubicacion",
+                    "otros_proyectos",
+                    "plazo_compra",
+                    "necesidad_interes",
+                    "autonomia_decision",
+                    "capacidad_compra",
+                    "ocupacion",
+                    "proyecto_interes",
+                ]
             )
             set_parts.append("ficha_tecnica = %s::jsonb")
             set_params.append(json.dumps(clean_ft))
