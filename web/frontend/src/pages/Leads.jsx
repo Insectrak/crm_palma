@@ -712,11 +712,12 @@ export default function Leads() {
     if (filters.fecha_desde) params.set('fecha_desde', filters.fecha_desde)
     if (filters.fecha_hasta) params.set('fecha_hasta', filters.fecha_hasta)
     if (filters.con_antecedentes) params.set('con_antecedentes', 'true')
+    if (filters.tiene_proxima_accion) params.set('tiene_proxima_accion', filters.tiene_proxima_accion)
     const qs = params.toString()
     api.get(`/api/dashboard/gestion-summary${qs ? `?${qs}` : ''}`)
       .then(res => setGestionSummary(res.data || { vencidas: 0, sin_fecha: 0, hoy: 0, al_dia: 0, total: 0 }))
       .catch(() => { })
-  }, [search, estadoFilter, filters.subestado, filters.origen, filters.fuente_id, filters.asesor_id, filters.asesor_historico_id, filters.supervisor_id, filters.api_client_id, filters.campana, filters.calidad, filters.sede_id, filters.fecha_desde, filters.fecha_hasta, filters.con_antecedentes])
+  }, [search, estadoFilter, filters.subestado, filters.origen, filters.fuente_id, filters.asesor_id, filters.asesor_historico_id, filters.supervisor_id, filters.api_client_id, filters.campana, filters.calidad, filters.sede_id, filters.fecha_desde, filters.fecha_hasta, filters.con_antecedentes, filters.tiene_proxima_accion])
 
   useEffect(() => {
     fetchGestionSummary()
@@ -3140,7 +3141,7 @@ export default function Leads() {
       {(() => {
         const activeEstadoObj = estados.find(e => String(e.id) === String(estadoFilter))
         const norm = normalizeEstadoNombre(activeEstadoObj?.nombre || '')
-        const isRelevantState = norm.includes('seguim') || norm.includes('oportunidad') || norm.includes('futur') || Boolean(filters.filtro_fecha_gestion)
+        const isRelevantState = norm.includes('seguim') || norm.includes('oportunidad') || norm.includes('futur') || norm.includes('contactad') || Boolean(filters.filtro_fecha_gestion)
         if (!isRelevantState) return null
 
         return (

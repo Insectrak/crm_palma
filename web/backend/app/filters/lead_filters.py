@@ -731,14 +731,24 @@ def apply_lead_filters(
     # Filtro por estado de próxima gestión ('vencidas', 'sin_fecha', 'hoy', 'al_dia' / 'futuras')
     if filters.filtro_fecha_gestion:
         ffg = filters.filtro_fecha_gestion.strip().lower()
+        prox_gestion_expr = """COALESCE(
+            l.fecha_proxima_gestion,
+            (
+                SELECT c_pg.fecha_proxima_accion
+                FROM crm.contactos c_pg
+                WHERE c_pg.lead_id = l.id AND c_pg.fecha_proxima_accion IS NOT NULL
+                ORDER BY c_pg.created_at DESC, c_pg.id DESC
+                LIMIT 1
+            )
+        )"""
         if ffg in ("vencidas", "vencido", "overdue"):
-            parts.append("(l.fecha_proxima_gestion IS NOT NULL AND l.fecha_proxima_gestion < NOW())")
+            parts.append(f"({prox_gestion_expr} IS NOT NULL AND {prox_gestion_expr} < NOW())")
         elif ffg in ("sin_fecha", "sin_asignar", "sin_programar", "none"):
-            parts.append("l.fecha_proxima_gestion IS NULL")
+            parts.append(f"({prox_gestion_expr} IS NULL)")
         elif ffg in ("hoy", "today"):
-            parts.append("((l.fecha_proxima_gestion AT TIME ZONE 'America/Lima')::date = (NOW() AT TIME ZONE 'America/Lima')::date)")
+            parts.append(f"(({prox_gestion_expr} AT TIME ZONE 'America/Lima')::date = (NOW() AT TIME ZONE 'America/Lima')::date)")
         elif ffg in ("al_dia", "futuras", "futuro", "upcoming"):
-            parts.append("(l.fecha_proxima_gestion IS NOT NULL AND l.fecha_proxima_gestion >= NOW())")
+            parts.append(f"({prox_gestion_expr} IS NOT NULL AND {prox_gestion_expr} >= NOW())")
 
     # Subfiltros para Citas Agendadas: según fecha de cita
     if filters.filtro_fecha_cita:

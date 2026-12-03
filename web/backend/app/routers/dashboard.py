@@ -1059,25 +1059,36 @@ def gestion_summary(
     """
     filters_copy = filters.model_copy(update={"filtro_fecha_gestion": None})
     where, params = apply_lead_filters(filters_copy, current_user, include_estado=True)
+    prox_gestion_expr = """COALESCE(
+        l.fecha_proxima_gestion,
+        (
+            SELECT c_pg.fecha_proxima_accion
+            FROM crm.contactos c_pg
+            WHERE c_pg.lead_id = l.id AND c_pg.fecha_proxima_accion IS NOT NULL
+            ORDER BY c_pg.created_at DESC, c_pg.id DESC
+            LIMIT 1
+        )
+    )"""
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
                 f"""
                 SELECT
                     COUNT(*) FILTER (
-                        WHERE l.fecha_proxima_gestion IS NOT NULL AND l.fecha_proxima_gestion < NOW()
+                        WHERE prox.fp IS NOT NULL AND prox.fp < NOW()
                     )::int AS vencidas,
                     COUNT(*) FILTER (
-                        WHERE l.fecha_proxima_gestion IS NULL
+                        WHERE prox.fp IS NULL
                     )::int AS sin_fecha,
                     COUNT(*) FILTER (
-                        WHERE (l.fecha_proxima_gestion AT TIME ZONE 'America/Lima')::date = (NOW() AT TIME ZONE 'America/Lima')::date
+                        WHERE (prox.fp AT TIME ZONE 'America/Lima')::date = (NOW() AT TIME ZONE 'America/Lima')::date
                     )::int AS hoy,
                     COUNT(*) FILTER (
-                        WHERE l.fecha_proxima_gestion IS NOT NULL AND l.fecha_proxima_gestion >= NOW()
+                        WHERE prox.fp IS NOT NULL AND prox.fp >= NOW()
                     )::int AS al_dia,
                     COUNT(*)::int AS total
                 FROM crm.leads l
+                CROSS JOIN LATERAL (SELECT {prox_gestion_expr} AS fp) prox
                 WHERE l.activo = TRUE
                   AND {where}
                 """,
