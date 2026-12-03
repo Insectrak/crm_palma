@@ -6,11 +6,14 @@ Catálogos públicos (requieren auth) para poblar selects del frontend.
 - DELETE /api/estados/:id   — eliminar estado (admin)
 - GET    /api/fuentes       — fuentes de leads
 """
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel
 from typing import Optional, List
+import re
+import unicodedata
 from app.auth.jwt import get_current_user, require_admin
+from app.auth.permissions import check_permission
 from app.auth.schemas import TokenData
 from app.database import get_db
 from app.sql_utils import safe_set_clause
@@ -689,18 +692,36 @@ def delete_calidad(calidad_id: int, admin: TokenData = Depends(require_admin)):
     return {"message": "Calidad desactivada", "leads_afectados": usados}
 
 
+def _normalize_source_key(name: str) -> str:
+    txt = unicodedata.normalize("NFKD", (name or "").strip().lower())
+    txt = "".join(c for c in txt if not unicodedata.combining(c))
+    txt = re.sub(r"[^a-z0-9]+", " ", txt).strip()
+    return txt
+
+
 @router.get("/fuentes")
 def get_fuentes(current_user: TokenData = Depends(get_current_user)):
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, nombre FROM crm.fuentes WHERE activo = TRUE ORDER BY orden, nombre"
+                """
+                SELECT id, nombre, orden,
+                       COALESCE(es_glosario_aprobado, TRUE) AS es_glosario_aprobado,
+                       COALESCE(categoria, 'externa') AS categoria,
+                       COALESCE(es_red_social, FALSE) AS es_red_social
+                FROM crm.fuentes
+                WHERE activo = TRUE
+                ORDER BY orden, nombre
+                """
             )
             return cur.fetchall()
 
 
 @router.post("/fuentes/reorder", status_code=200)
-def reorder_fuentes(data: ReorderRequest, admin: TokenData = Depends(require_admin)):
+def reorder_fuentes(
+    data: ReorderRequest,
+    user: TokenData = Depends(check_permission("catalogos.fuentes.manage")),
+):
     """Actualiza el orden de las fuentes según la lista de IDs recibida."""
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -715,20 +736,68 @@ def reorder_fuentes(data: ReorderRequest, admin: TokenData = Depends(require_adm
 
 class FuenteCreate(BaseModel):
     nombre: str
+    categoria: Optional[str] = "externa"
+    es_red_social: Optional[bool] = False
+    es_glosario_aprobado: Optional[bool] = True
 
 
 class FuenteUpdate(BaseModel):
     nombre: Optional[str] = None
+    categoria: Optional[str] = None
+    es_red_social: Optional[bool] = None
+    es_glosario_aprobado: Optional[bool] = None
+
+
+class FuenteAliasIn(BaseModel):
+    alias: str
+    fuente_id: int
 
 
 @router.post("/fuentes", status_code=201)
-def create_fuente(data: FuenteCreate, admin: TokenData = Depends(require_admin)):
+def create_fuente(
+    data: FuenteCreate,
+    user: TokenData = Depends(check_permission("catalogos.fuentes.manage")),
+):
+    """Solo Marketing / Gerencia Comercial / Admin pueden crear fuentes del glosario aprobado (anti-duplicados)."""
+    nombre_clean = re.sub(r"\s+", " ", (data.nombre or "").strip())
+    if not nombre_clean:
+        raise HTTPException(status_code=400, detail="El nombre de la fuente es obligatorio")
+    norm_new = _normalize_source_key(nombre_clean)
+
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SELECT id, nombre, activo FROM crm.fuentes")
+            existing_rows = cur.fetchall()
+            for r in existing_rows:
+                norm_ex = _normalize_source_key(r["nombre"])
+                if norm_ex == norm_new and r["nombre"].strip().lower() != nombre_clean.lower():
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Fuente duplicada en glosario: ya existe '{r['nombre']}' (ID {r['id']}). Usa el alias correspondiente en lugar de crear una variación.",
+                    )
+                if r["activo"] and len(norm_new) >= 5 and (norm_new in norm_ex or norm_ex in norm_new) and abs(len(norm_new) - len(norm_ex)) <= 2 and norm_ex != norm_new:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Fuente muy similar a '{r['nombre']}' del glosario aprobado. Regístrala como alias si proviene de una campaña distinta.",
+                    )
+
             cur.execute(
-                "INSERT INTO crm.fuentes (nombre) VALUES (%s) "
-                "ON CONFLICT (nombre) DO UPDATE SET activo = TRUE RETURNING id, nombre",
-                (data.nombre.strip(),),
+                """
+                INSERT INTO crm.fuentes (nombre, categoria, es_red_social, es_glosario_aprobado)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (nombre) DO UPDATE
+                    SET activo = TRUE,
+                        categoria = EXCLUDED.categoria,
+                        es_red_social = EXCLUDED.es_red_social,
+                        es_glosario_aprobado = EXCLUDED.es_glosario_aprobado
+                RETURNING id, nombre, categoria, es_red_social, es_glosario_aprobado
+                """,
+                (
+                    nombre_clean,
+                    data.categoria or ("red_social" if data.es_red_social else "externa"),
+                    bool(data.es_red_social),
+                    bool(data.es_glosario_aprobado if data.es_glosario_aprobado is not None else True),
+                ),
             )
             row = cur.fetchone()
         conn.commit()
@@ -736,14 +805,38 @@ def create_fuente(data: FuenteCreate, admin: TokenData = Depends(require_admin))
 
 
 @router.patch("/fuentes/{fuente_id}", status_code=200)
-def update_fuente(fuente_id: int, data: FuenteUpdate, admin: TokenData = Depends(require_admin)):
-    if not data.nombre or not data.nombre.strip():
-        raise HTTPException(status_code=400, detail="El nombre es obligatorio")
+def update_fuente(
+    fuente_id: int,
+    data: FuenteUpdate,
+    user: TokenData = Depends(check_permission("catalogos.fuentes.manage")),
+):
+    sent = data.model_dump(exclude_unset=True)
+    if not sent:
+        raise HTTPException(status_code=400, detail="Sin cambios")
+    sets = []
+    params = []
+    if "nombre" in sent:
+        if not sent["nombre"] or not sent["nombre"].strip():
+            raise HTTPException(status_code=400, detail="El nombre es obligatorio")
+        sets.append("nombre = %s")
+        params.append(re.sub(r"\s+", " ", sent["nombre"].strip()))
+    if "categoria" in sent and sent["categoria"]:
+        sets.append("categoria = %s")
+        params.append(sent["categoria"])
+    if "es_red_social" in sent and sent["es_red_social"] is not None:
+        sets.append("es_red_social = %s")
+        params.append(bool(sent["es_red_social"]))
+    if "es_glosario_aprobado" in sent and sent["es_glosario_aprobado"] is not None:
+        sets.append("es_glosario_aprobado = %s")
+        params.append(bool(sent["es_glosario_aprobado"]))
+    params.append(fuente_id)
+
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                "UPDATE crm.fuentes SET nombre = %s WHERE id = %s AND activo = TRUE RETURNING id, nombre",
-                (data.nombre.strip(), fuente_id),
+                f"UPDATE crm.fuentes SET {', '.join(sets)} WHERE id = %s AND activo = TRUE "
+                "RETURNING id, nombre, categoria, es_red_social, es_glosario_aprobado",
+                params,
             )
             row = cur.fetchone()
             if not row:
@@ -753,7 +846,10 @@ def update_fuente(fuente_id: int, data: FuenteUpdate, admin: TokenData = Depends
 
 
 @router.delete("/fuentes/{fuente_id}", status_code=200)
-def delete_fuente(fuente_id: int, admin: TokenData = Depends(require_admin)):
+def delete_fuente(
+    fuente_id: int,
+    user: TokenData = Depends(check_permission("catalogos.fuentes.manage")),
+):
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -764,6 +860,176 @@ def delete_fuente(fuente_id: int, admin: TokenData = Depends(require_admin)):
                 raise HTTPException(status_code=404, detail="Fuente no encontrada")
         conn.commit()
     return {"message": "Fuente desactivada"}
+
+
+@router.get("/fuentes/aliases")
+def list_fuente_aliases(current_user: TokenData = Depends(get_current_user)):
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT a.id, a.alias, a.fuente_id, f.nombre AS fuente_nombre, a.created_at
+                FROM crm.fuente_aliases a
+                JOIN crm.fuentes f ON f.id = a.fuente_id
+                ORDER BY f.nombre, a.alias
+                """
+            )
+            return cur.fetchall()
+
+
+@router.post("/fuentes/aliases", status_code=201)
+def create_fuente_alias(
+    data: FuenteAliasIn,
+    user: TokenData = Depends(check_permission("catalogos.fuentes.manage")),
+):
+    alias_clean = re.sub(r"\s+", " ", (data.alias or "").strip())
+    if not alias_clean:
+        raise HTTPException(status_code=400, detail="El alias es obligatorio")
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SELECT id, nombre FROM crm.fuentes WHERE id = %s AND activo = TRUE", (data.fuente_id,))
+            f_row = cur.fetchone()
+            if not f_row:
+                raise HTTPException(status_code=404, detail="Fuente canónica no encontrada")
+            cur.execute(
+                """
+                INSERT INTO crm.fuente_aliases (alias, fuente_id, created_by)
+                VALUES (%s, %s, %s::uuid)
+                ON CONFLICT (alias) DO UPDATE SET fuente_id = EXCLUDED.fuente_id
+                RETURNING id, alias, fuente_id
+                """,
+                (alias_clean, data.fuente_id, user.user_id),
+            )
+            row = dict(cur.fetchone())
+            row["fuente_nombre"] = f_row["nombre"]
+        conn.commit()
+    return row
+
+
+@router.delete("/fuentes/aliases/{alias_id}")
+def delete_fuente_alias(
+    alias_id: int,
+    user: TokenData = Depends(check_permission("catalogos.fuentes.manage")),
+):
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM crm.fuente_aliases WHERE id = %s RETURNING id", (alias_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="Alias no encontrado")
+        conn.commit()
+    return {"message": "Alias eliminado"}
+
+
+# ── Subestados de Lead (vinculados a los estados actuales de PROD) ───────────
+
+class SubestadoCreateIn(BaseModel):
+    estado_id: int
+    nombre: str
+    orden: int = 0
+
+
+class SubestadoUpdateIn(BaseModel):
+    nombre: Optional[str] = None
+    orden: Optional[int] = None
+    activo: Optional[bool] = None
+
+
+@router.get("/subestados")
+def list_subestados(
+    estado_id: Optional[int] = Query(None),
+    current_user: TokenData = Depends(get_current_user),
+):
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            if estado_id is not None:
+                cur.execute(
+                    """
+                    SELECT s.id, s.estado_id, e.nombre AS estado_nombre, s.nombre, s.orden, s.es_sistema
+                    FROM crm.lead_subestados s
+                    JOIN crm.estados_lead e ON e.id = s.estado_id
+                    WHERE s.activo = TRUE AND s.estado_id = %s
+                    ORDER BY s.orden, s.id
+                    """,
+                    (estado_id,),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT s.id, s.estado_id, e.nombre AS estado_nombre, s.nombre, s.orden, s.es_sistema
+                    FROM crm.lead_subestados s
+                    JOIN crm.estados_lead e ON e.id = s.estado_id
+                    WHERE s.activo = TRUE
+                    ORDER BY e.orden, s.orden, s.id
+                    """
+                )
+            return cur.fetchall()
+
+
+@router.post("/subestados", status_code=201)
+def create_subestado(data: SubestadoCreateIn, admin: TokenData = Depends(require_admin)):
+    nombre_clean = re.sub(r"\s+", " ", (data.nombre or "").strip())
+    if not nombre_clean:
+        raise HTTPException(status_code=400, detail="El nombre del subestado es obligatorio")
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SELECT id FROM crm.estados_lead WHERE id = %s", (data.estado_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="Estado padre no encontrado")
+            cur.execute(
+                """
+                INSERT INTO crm.lead_subestados (estado_id, nombre, orden, activo)
+                VALUES (%s, %s, %s, TRUE)
+                ON CONFLICT (estado_id, nombre) DO UPDATE SET activo = TRUE, orden = EXCLUDED.orden
+                RETURNING id, estado_id, nombre, orden, es_sistema
+                """,
+                (data.estado_id, nombre_clean, data.orden),
+            )
+            row = cur.fetchone()
+        conn.commit()
+    return row
+
+
+@router.patch("/subestados/{subestado_id}")
+def update_subestado(subestado_id: int, data: SubestadoUpdateIn, admin: TokenData = Depends(require_admin)):
+    sent = data.model_dump(exclude_unset=True)
+    if not sent:
+        raise HTTPException(status_code=400, detail="Sin cambios")
+    sets, params = [], []
+    if "nombre" in sent and sent["nombre"]:
+        sets.append("nombre = %s")
+        params.append(re.sub(r"\s+", " ", sent["nombre"].strip()))
+    if "orden" in sent and sent["orden"] is not None:
+        sets.append("orden = %s")
+        params.append(int(sent["orden"]))
+    if "activo" in sent and sent["activo"] is not None:
+        sets.append("activo = %s")
+        params.append(bool(sent["activo"]))
+    params.append(subestado_id)
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                f"UPDATE crm.lead_subestados SET {', '.join(sets)} WHERE id = %s RETURNING id, estado_id, nombre, orden, activo",
+                params,
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Subestado no encontrado")
+        conn.commit()
+    return row
+
+
+@router.delete("/subestados/{subestado_id}")
+def delete_subestado(subestado_id: int, admin: TokenData = Depends(require_admin)):
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE crm.lead_subestados SET activo = FALSE WHERE id = %s RETURNING id",
+                (subestado_id,),
+            )
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="Subestado no encontrado")
+        conn.commit()
+    return {"message": "Subestado desactivado"}
 
 
 # ── Proyectos inmobiliarios ─────────────────────────────────────────────────

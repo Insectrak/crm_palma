@@ -532,7 +532,7 @@ function loadVisibleCols() {
   return new Set(DEFAULT_VISIBLE_KEYS)
 }
 
-const EMPTY_FILTERS = { estado_cola: '', filtro_alerta: '', ficha_tecnica_estado: '', filtro_fecha_gestion: '', filtro_fecha_cita: '', filtro_cita_atendida: '', subestado: '', origen: '', fuente_id: '', asesor_id: '', asesor_historico_id: '', supervisor_id: '', api_client_id: '', api_client_legacy_slug: '', sede_id: '', campana: '', calidad: '', fecha_desde: '', fecha_hasta: '', fecha_asig_desde: '', fecha_asig_hasta: '', fecha_actividad_desde: '', fecha_actividad_hasta: '', con_antecedentes: false, recontacto_campana: '', recontacto_anuncio: '', recontacto_conjunto: '', recontacto_fuente_id: '', recontacto_desde: '', recontacto_hasta: '', recontacto_api_client_id: '', tocado_por_api_client_id: '', recontacto_sin_atender: false, recontacto_recientes_horas: '' }
+const EMPTY_FILTERS = { estado_cola: '', filtro_alerta: '', ficha_tecnica_estado: '', filtro_fecha_gestion: '', filtro_fecha_cita: '', filtro_cita_atendida: '', tiene_proxima_accion: '', subestado: '', origen: '', fuente_id: '', asesor_id: '', asesor_historico_id: '', supervisor_id: '', api_client_id: '', api_client_legacy_slug: '', sede_id: '', campana: '', calidad: '', fecha_desde: '', fecha_hasta: '', fecha_asig_desde: '', fecha_asig_hasta: '', fecha_actividad_desde: '', fecha_actividad_hasta: '', con_antecedentes: false, recontacto_campana: '', recontacto_anuncio: '', recontacto_conjunto: '', recontacto_fuente_id: '', recontacto_desde: '', recontacto_hasta: '', recontacto_api_client_id: '', tocado_por_api_client_id: '', recontacto_sin_atender: false, recontacto_recientes_horas: '' }
 
 export default function Leads() {
   const navigate = useNavigate()
@@ -549,7 +549,7 @@ export default function Leads() {
   // Backend ya gatea el endpoint con check_permission("reportes.export", "supervisor")
   // y audita cada descarga. Permite habilitar export a roles custom
   // (ej. marketing_proveedor) desde Configuracion → Roles sin tocar codigo.
-  const canExport = hasPermission(user, 'reportes.export')
+  const canExport = user?.role !== 'asesor' && hasPermission(user, 'reportes.export')
 
   // Protección anti-copy-paste
   useCopyProtection(true, 'leads')
@@ -616,6 +616,8 @@ export default function Leads() {
     if (fechaCitaFromUrl) initial.filtro_fecha_cita = fechaCitaFromUrl
     const citaAtendidaFromUrl = searchParams.get('filtro_cita_atendida') || searchParams.get('cita_atendida')
     if (citaAtendidaFromUrl) initial.filtro_cita_atendida = citaAtendidaFromUrl
+    const proxAccionFromUrl = searchParams.get('tiene_proxima_accion')
+    if (proxAccionFromUrl) initial.tiene_proxima_accion = proxAccionFromUrl
     return initial
   })
 
@@ -994,6 +996,7 @@ export default function Leads() {
     if (filters.filtro_fecha_gestion) params.set('filtro_fecha_gestion', filters.filtro_fecha_gestion)
     if (filters.filtro_fecha_cita) params.set('filtro_fecha_cita', filters.filtro_fecha_cita)
     if (filters.filtro_cita_atendida) params.set('filtro_cita_atendida', filters.filtro_cita_atendida)
+    if (filters.tiene_proxima_accion) params.set('tiene_proxima_accion', filters.tiene_proxima_accion)
     const qs = params.toString()
     api.get(`/api/dashboard/leads-por-estado${qs ? `?${qs}` : ''}`)
       .then(res => {
@@ -1165,6 +1168,7 @@ export default function Leads() {
       if (filters.filtro_fecha_gestion) params.set('filtro_fecha_gestion', filters.filtro_fecha_gestion)
       if (filters.filtro_fecha_cita) params.set('filtro_fecha_cita', filters.filtro_fecha_cita)
       if (filters.filtro_cita_atendida) params.set('filtro_cita_atendida', filters.filtro_cita_atendida)
+      if (filters.tiene_proxima_accion) params.set('tiene_proxima_accion', filters.tiene_proxima_accion)
       // V052: ordenacion multi-campo (sort=fecha:desc,nombre:asc)
       if (sorts && sorts.length > 0) {
         params.set('sort', sorts.map(s => `${s.field}:${s.dir}`).join(','))
@@ -1743,6 +1747,7 @@ export default function Leads() {
       if (filters.estado_cola) params.set('estado_cola', filters.estado_cola)
       if (filters.filtro_alerta) params.set('filtro_alerta', filters.filtro_alerta)
       if (filters.ficha_tecnica_estado) params.set('ficha_tecnica_estado', filters.ficha_tecnica_estado)
+      if (filters.tiene_proxima_accion) params.set('tiene_proxima_accion', filters.tiene_proxima_accion)
       params.set('limit', 5000)
       params.set('offset', 0)
 
@@ -2278,7 +2283,7 @@ export default function Leads() {
       case 'ultima_actividad':
         return <DateCell iso={row.ultima_actividad} />
       case 'fecha_proxima_gestion': {
-        const rawDate = row.fecha_proxima_gestion || row.fecha_cita
+        const rawDate = row.fecha_proxima_gestion || row.fecha_cita || row.fecha_proxima_accion
         if (!rawDate) return <span className="text-gray-400">—</span>
         const parts = formatDateParts(rawDate)
         if (!parts) return <span className="text-gray-400">—</span>
@@ -2810,6 +2815,43 @@ export default function Leads() {
             </button>
           </div>
         )}
+        {/* Chip indicador del filtro Tiene / No tiene próxima acción */}
+        {filters.tiene_proxima_accion && (
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-sky-50 border-sky-200 text-sky-800 animate-fadeIn">
+            <Clock size={12} className="text-sky-600" />
+            <span className="text-[10px] uppercase tracking-wide text-sky-600 font-semibold">Próx. acción:</span>
+            <span>{filters.tiene_proxima_accion === 'con' ? 'Con próxima acción' : 'Sin próxima acción'}</span>
+            <button
+              onClick={() => {
+                setFilters(prev => ({ ...prev, tiene_proxima_accion: '' }))
+                setPage(1)
+              }}
+              className="ml-1 hover:text-sky-900 cursor-pointer"
+              title="Quitar filtro de próxima acción"
+              type="button"
+            >
+              <X size={11} />
+            </button>
+          </div>
+        )}
+        {/* Filtro rápido directo: Con / Sin Próxima Acción */}
+        <select
+          value={filters.tiene_proxima_accion || ''}
+          onChange={e => {
+            setFilters(prev => ({ ...prev, tiene_proxima_accion: e.target.value }))
+            setPage(1)
+          }}
+          title="Filtrar por próxima acción"
+          className={`h-8 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+            filters.tiene_proxima_accion
+              ? 'border-indigo-400 text-indigo-700 bg-indigo-50/70'
+              : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+          }`}
+        >
+          <option value="">Próx. acción: Todas</option>
+          <option value="con">Con próxima acción</option>
+          <option value="sin">Sin próxima acción</option>
+        </select>
         {/* V052: filtros avanzados estilo patrón premium (builder dinamico) */}
         <AdvancedFilters
           estados={estados}

@@ -146,6 +146,8 @@ class ContactoCreate(BaseModel):
     # Antes este endpoint no lo aceptaba y la cita perdia el estado al crear
     # desde mobile.
     cita_estado_id: Optional[int] = None
+    # V133 — Tipificación explícita de cita: oficina | domiciliaria | meet | proyecto
+    modalidad_cita: Optional[str] = None
 
 
 @router.post("", status_code=201)
@@ -206,24 +208,57 @@ def create_contacto(
 
             cur.execute(
                 """
-                INSERT INTO crm.contactos
-                    (lead_id, asesor_id, tipo_contacto, resultado, notas,
-                     proxima_accion, fecha_proxima_accion, fecha_cita, tipo_cita,
-                     url_reunion, duracion_minutos, cita_estado_id)
-                VALUES (%s, %s::uuid, %s, %s, %s, %s,
-                        %s::timestamptz, %s::timestamptz, %s, %s, %s, %s)
-                RETURNING id, fecha_cita::text
-                """,
-                (
-                    lead_id, current_user.user_id,
-                    data.tipo_contacto, data.resultado, data.notas,
-                    data.proxima_accion, data.fecha_proxima_accion,
-                    data.fecha_cita, data.tipo_cita,
-                    data.url_reunion.strip() if data.url_reunion else None,
-                    data.duracion_minutos,
-                    cita_estado_id_final,
-                ),
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'crm' AND table_name = 'contactos' AND column_name = 'modalidad_cita'
+                LIMIT 1
+                """
             )
+            has_modalidad = cur.fetchone() is not None
+            modalidad_val = (data.modalidad_cita or data.tipo_cita or "").strip().lower() or None
+
+            if has_modalidad:
+                cur.execute(
+                    """
+                    INSERT INTO crm.contactos
+                        (lead_id, asesor_id, tipo_contacto, resultado, notas,
+                         proxima_accion, fecha_proxima_accion, fecha_cita, tipo_cita,
+                         modalidad_cita, url_reunion, duracion_minutos, cita_estado_id)
+                    VALUES (%s, %s::uuid, %s, %s, %s, %s,
+                            %s::timestamptz, %s::timestamptz, %s, %s, %s, %s, %s)
+                    RETURNING id, fecha_cita::text
+                    """,
+                    (
+                        lead_id, current_user.user_id,
+                        data.tipo_contacto, data.resultado, data.notas,
+                        data.proxima_accion, data.fecha_proxima_accion,
+                        data.fecha_cita, data.tipo_cita or modalidad_val,
+                        modalidad_val,
+                        data.url_reunion.strip() if data.url_reunion else None,
+                        data.duracion_minutos,
+                        cita_estado_id_final,
+                    ),
+                )
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO crm.contactos
+                        (lead_id, asesor_id, tipo_contacto, resultado, notas,
+                         proxima_accion, fecha_proxima_accion, fecha_cita, tipo_cita,
+                         url_reunion, duracion_minutos, cita_estado_id)
+                    VALUES (%s, %s::uuid, %s, %s, %s, %s,
+                            %s::timestamptz, %s::timestamptz, %s, %s, %s, %s)
+                    RETURNING id, fecha_cita::text
+                    """,
+                    (
+                        lead_id, current_user.user_id,
+                        data.tipo_contacto, data.resultado, data.notas,
+                        data.proxima_accion, data.fecha_proxima_accion,
+                        data.fecha_cita, data.tipo_cita,
+                        data.url_reunion.strip() if data.url_reunion else None,
+                        data.duracion_minutos,
+                        cita_estado_id_final,
+                    ),
+                )
             row = cur.fetchone()
             new_id = row["id"]
 

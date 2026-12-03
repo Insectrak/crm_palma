@@ -10,7 +10,7 @@ from __future__ import annotations
 import io
 import json
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
@@ -19,7 +19,8 @@ from fastapi.responses import StreamingResponse
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel
 
-from app.auth.jwt import require_admin
+from app.auth.jwt import get_current_user, require_admin
+from app.auth.permissions import check_permission, has_permission
 from app.auth.schemas import TokenData
 from app.database import get_db
 from app.services import separaciones_drive_service as sds
@@ -61,6 +62,7 @@ class RegistroUpdateIn(BaseModel):
     lote: Optional[str] = None
     fecha_ingreso: Optional[str] = None
     fecha_vencimiento: Optional[str] = None
+    motivo_ampliacion: Optional[str] = None
     monto_raw: Optional[str] = None
     estrategia: Optional[str] = None
     estado: Optional[str] = None
@@ -407,7 +409,14 @@ def create_separacion_registro(
 
     mes_nombre = MONTH_NAMES[data.mes]
     fi_str, fi_date = sds.parse_date_flexible(data.fecha_ingreso)
+    if data.tipo == "separacion" and not fi_date:
+        fi_date = datetime.now(LIMA_TZ).date()
+        fi_str = fi_date.strftime("%d/%m/%Y")
     fv_str, fv_date = sds.parse_date_flexible(data.fecha_vencimiento)
+    # Vigencia automática de 7 días para separaciones si no se especifica fecha_vencimiento
+    if data.tipo == "separacion" and not fv_date and fi_date:
+        fv_date = fi_date + timedelta(days=7)
+        fv_str = fv_date.strftime("%d/%m/%Y")
     monto_str, monto_num, moneda = sds.parse_money(data.monto_raw)
     estado_val = (data.estado or ("SEPARADO" if data.tipo == "separacion" else "VENDIDO")).strip().upper()
 
@@ -542,8 +551,24 @@ def update_separacion_registro(
                 updates["fecha_ingreso_date"] = fi_date
             if "fecha_vencimiento" in sent:
                 fv_str, fv_date = sds.parse_date_flexible(sent["fecha_vencimiento"])
-                updates["fecha_vencimiento"] = fv_str
-                updates["fecha_vencimiento_date"] = fv_date
+                if fv_date != existing.get("fecha_vencimiento_date"):
+                    can_extend = (
+                        getattr(admin, "role", None) in ("admin", "gerencia_comercial")
+                        or has_permission(admin, "separaciones.extend_expiry")
+                    )
+                    if not can_extend:
+                        raise HTTPException(
+                            status_code=403,
+                            detail="Solo Gerencia Comercial o Administración puede ampliar o modificar el vencimiento de una separación.",
+                        )
+                    updates["fecha_vencimiento"] = fv_str
+                    updates["fecha_vencimiento_date"] = fv_date
+                    updates["fecha_vencimiento_ampliada_por"] = actor_id
+                    if "motivo_ampliacion" in sent:
+                        updates["motivo_ampliacion"] = sds._clean_str(sent["motivo_ampliacion"])
+                    updates["alerta_48h_sent_at"] = None
+                    updates["alerta_24h_sent_at"] = None
+                    updates["alerta_hoy_sent_at"] = None
             if "monto_raw" in sent:
                 m_str, m_num, moneda = sds.parse_money(sent["monto_raw"])
                 updates["monto_raw"] = m_str

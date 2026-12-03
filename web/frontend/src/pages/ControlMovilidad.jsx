@@ -1,0 +1,394 @@
+import { useState, useEffect, useCallback } from 'react'
+import { Car, Plus, RefreshCw, Download, CheckCircle, Truck, Clock, XCircle, MapPin } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import useAuthStore from '@/store/authStore'
+import { hasPermission } from '@/lib/permissions'
+import api from '@/lib/api'
+
+const ESTADOS = [
+  { id: 'pendiente', label: 'Pendiente', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+  { id: 'aprobada', label: 'Aprobada', cls: 'bg-blue-100 text-blue-800 border-blue-200' },
+  { id: 'en_ruta', label: 'En Ruta', cls: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
+  { id: 'completada', label: 'Completada', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+  { id: 'cancelada', label: 'Cancelada', cls: 'bg-rose-100 text-rose-800 border-rose-200' },
+]
+
+export default function ControlMovilidad() {
+  const { user } = useAuthStore()
+  const isManager = user?.role === 'admin' || user?.role === 'supervisor' || hasPermission(user, 'movilidad.manage')
+  const canExport = user?.role !== 'asesor' && (user?.role === 'admin' || user?.role === 'supervisor' || hasPermission(user, 'reportes.export'))
+
+  const [items, setItems] = useState([])
+  const [resumen, setResumen] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [estadoFilter, setEstadoFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [proyectos, setProyectos] = useState([])
+  const [showModal, setShowModal] = useState(false)
+  const [editingItem, setEditingItem] = useState(null)
+  const [error, setError] = useState('')
+
+  const [form, setForm] = useState({
+    proyecto: '',
+    fecha_visita: '',
+    punto_recojo: '',
+    referencia_recojo: '',
+    num_acompanantes: 1,
+    cliente_nombre: '',
+    cliente_telefono: '',
+    cliente_dni: '',
+    tipo_unidad: 'Automovil',
+    observaciones: '',
+  })
+
+  const [editForm, setEditForm] = useState({
+    estado: 'aprobada',
+    tipo_unidad: 'Automovil',
+    chofer_asignado: '',
+    placa: '',
+    observaciones: '',
+  })
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    try {
+      const params = {}
+      if (estadoFilter) params.estado = estadoFilter
+      if (search.trim()) params.search = search.trim()
+      const res = await api.get('/api/movilidad', { params })
+      setItems(res.data?.items || [])
+      setResumen(res.data?.resumen || {})
+    } catch (e) {
+      setError(e?.response?.data?.detail || 'Error cargando solicitudes de movilidad')
+    } finally {
+      setLoading(false)
+    }
+  }, [estadoFilter, search])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
+  useEffect(() => {
+    api.get('/api/proyectos').then(r => {
+      if (Array.isArray(r.data)) setProyectos(r.data)
+    }).catch(() => {})
+  }, [])
+
+  const handleCreate = async (e) => {
+    e.preventDefault()
+    setError('')
+    try {
+      await api.post('/api/movilidad', form)
+      setShowModal(false)
+      setForm({
+        proyecto: '',
+        fecha_visita: '',
+        punto_recojo: '',
+        referencia_recojo: '',
+        num_acompanantes: 1,
+        cliente_nombre: '',
+        cliente_telefono: '',
+        cliente_dni: '',
+        tipo_unidad: 'Automovil',
+        observaciones: '',
+      })
+      loadData()
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'No se pudo registrar la solicitud')
+    }
+  }
+
+  const handleUpdateUnit = async (e) => {
+    e.preventDefault()
+    if (!editingItem) return
+    try {
+      await api.patch(`/api/movilidad/${editingItem.id}`, editForm)
+      setEditingItem(null)
+      loadData()
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Error actualizando solicitud')
+    }
+  }
+
+  const handleExport = async () => {
+    const res = await api.get('/api/movilidad/export', {
+      params: { estado: estadoFilter || undefined },
+      responseType: 'blob',
+    })
+    const url = window.URL.createObjectURL(new Blob([res.data]))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `control_movilidad_${new Date().toISOString().slice(0, 10)}.xlsx`
+    a.click()
+  }
+
+  return (
+    <div className="p-6 max-w-[1600px] mx-auto space-y-5">
+      <div className="bg-white dark:bg-[#121a29] p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className="p-2.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <Car size={22} />
+          </span>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+              Control de Movilidad — Formato Visitas a Proyecto
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Registro centralizado de recojo de clientes para visitas a proyectos (reemplaza el formato externo de movilidad).
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button variant="outline" size="sm" onClick={loadData}>
+            <RefreshCw size={14} className="mr-1.5" /> Actualizar
+          </Button>
+          {canExport && (
+            <Button variant="outline" size="sm" onClick={handleExport}>
+              <Download size={14} className="mr-1.5" /> Exportar Excel
+            </Button>
+          )}
+          <Button size="sm" onClick={() => setShowModal(true)}>
+            <Plus size={14} className="mr-1.5" /> Nueva Solicitud
+          </Button>
+        </div>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {[
+          { k: 'total', label: 'Total Solicitudes', icon: Car, cls: 'text-slate-700 bg-slate-50' },
+          { k: 'pendiente', label: 'Pendientes', icon: Clock, cls: 'text-amber-700 bg-amber-50' },
+          { k: 'aprobada', label: 'Aprobadas', icon: CheckCircle, cls: 'text-blue-700 bg-blue-50' },
+          { k: 'en_ruta', label: 'En Ruta', icon: Truck, cls: 'text-indigo-700 bg-indigo-50' },
+          { k: 'completada', label: 'Completadas', icon: CheckCircle, cls: 'text-emerald-700 bg-emerald-50' },
+        ].map((kpi) => {
+          const Icon = kpi.icon
+          return (
+            <div key={kpi.k} className="bg-white dark:bg-[#121a29] p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-500 font-medium">{kpi.label}</p>
+                <p className="text-2xl font-bold mt-0.5">{resumen[kpi.k] || 0}</p>
+              </div>
+              <span className={`p-2 rounded-lg ${kpi.cls}`}><Icon size={18} /></span>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Filtros */}
+      <div className="flex flex-wrap gap-3 items-center bg-white dark:bg-[#121a29] p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
+        <Input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Buscar por cliente, punto de recojo o chofer..."
+          className="max-w-xs h-9 text-sm"
+        />
+        <select
+          value={estadoFilter}
+          onChange={e => setEstadoFilter(e.target.value)}
+          className="h-9 text-sm border border-slate-200 rounded-md px-3 bg-white dark:bg-slate-900"
+        >
+          <option value="">Todos los estados</option>
+          {ESTADOS.map(es => <option key={es.id} value={es.id}>{es.label}</option>)}
+        </select>
+      </div>
+
+      {error && (
+        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>
+      )}
+
+      {/* Tabla */}
+      <div className="bg-white dark:bg-[#121a29] rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+        <table className="w-full text-sm text-left">
+          <thead className="bg-slate-50 dark:bg-slate-900/70 text-xs uppercase text-slate-500 border-b">
+            <tr>
+              <th className="px-4 py-3">Fecha Visita</th>
+              <th className="px-4 py-3">Proyecto</th>
+              <th className="px-4 py-3">Cliente / Acomp.</th>
+              <th className="px-4 py-3">Punto de Recojo</th>
+              <th className="px-4 py-3">Asesor</th>
+              <th className="px-4 py-3">Unidad / Chofer</th>
+              <th className="px-4 py-3">Estado</th>
+              <th className="px-4 py-3 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {loading ? (
+              <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-400">Cargando...</td></tr>
+            ) : items.length === 0 ? (
+              <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-400">No hay solicitudes de movilidad registradas.</td></tr>
+            ) : items.map(it => {
+              const estObj = ESTADOS.find(e => e.id === it.estado) || ESTADOS[0]
+              return (
+                <tr key={it.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                  <td className="px-4 py-3 whitespace-nowrap font-medium">
+                    {it.fecha_visita ? String(it.fecha_visita).replace('T', ' ').slice(0, 16) : '—'}
+                  </td>
+                  <td className="px-4 py-3 font-semibold text-indigo-700">{it.proyecto}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium">{it.cliente_nombre}</div>
+                    <div className="text-xs text-slate-500">
+                      {it.cliente_telefono || '—'} · Acomp: {it.num_acompanantes}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 max-w-xs">
+                    <div className="flex items-start gap-1 text-xs">
+                      <MapPin size={13} className="mt-0.5 text-rose-500 shrink-0" />
+                      <span>{it.punto_recojo}</span>
+                    </div>
+                    {it.referencia_recojo && <div className="text-[11px] text-slate-400 ml-4">Ref: {it.referencia_recojo}</div>}
+                  </td>
+                  <td className="px-4 py-3 text-xs">{it.asesor_nombre || '—'}</td>
+                  <td className="px-4 py-3 text-xs">
+                    <div>{it.tipo_unidad || '—'}</div>
+                    {it.chofer_asignado && <div className="text-slate-500">{it.chofer_asignado} ({it.placa || 'S/P'})</div>}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={`px-2 py-0.5 text-xs font-semibold rounded-full border ${estObj.cls}`}>
+                      {estObj.label}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {isManager && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingItem(it)
+                          setEditForm({
+                            estado: it.estado,
+                            tipo_unidad: it.tipo_unidad || 'Automovil',
+                            chofer_asignado: it.chofer_asignado || '',
+                            placa: it.placa || '',
+                            observaciones: it.observaciones || '',
+                          })
+                        }}
+                      >
+                        Gestionar
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Modal Crear Solicitud (Formato de Lady) */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreate} className="bg-white dark:bg-[#121a29] rounded-2xl max-w-lg w-full p-5 space-y-3 shadow-xl border">
+            <div className="flex justify-between items-center border-b pb-2">
+              <h2 className="font-bold text-base">Solicitar Movilidad (Formato Visita a Proyecto)</h2>
+              <button type="button" onClick={() => setShowModal(false)}><XCircle size={18} className="text-slate-400" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Proyecto *</label>
+                <input
+                  required
+                  list="proy-mov-list"
+                  value={form.proyecto}
+                  onChange={e => setForm(p => ({ ...p, proyecto: e.target.value }))}
+                  placeholder="Ej: Puerto Palmeras"
+                  className="w-full mt-1 text-sm border rounded-md px-2.5 py-1.5"
+                />
+                <datalist id="proy-mov-list">
+                  {proyectos.map(p => <option key={p.id || p.nombre} value={p.nombre} />)}
+                </datalist>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Fecha y hora de visita *</label>
+                <input
+                  required
+                  type="datetime-local"
+                  value={form.fecha_visita}
+                  onChange={e => setForm(p => ({ ...p, fecha_visita: e.target.value }))}
+                  className="w-full mt-1 text-sm border rounded-md px-2.5 py-1.5"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Nombre Cliente *</label>
+                <Input required value={form.cliente_nombre} onChange={e => setForm(p => ({ ...p, cliente_nombre: e.target.value }))} className="mt-1 h-9" />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Teléfono</label>
+                <Input value={form.cliente_telefono} onChange={e => setForm(p => ({ ...p, cliente_telefono: e.target.value }))} className="mt-1 h-9" />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Punto de Recojo *</label>
+              <Input required value={form.punto_recojo} onChange={e => setForm(p => ({ ...p, punto_recojo: e.target.value }))} placeholder="Dirección exacta o punto de encuentro" className="mt-1 h-9" />
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2">
+                <label className="text-xs font-semibold">Referencia</label>
+                <Input value={form.referencia_recojo} onChange={e => setForm(p => ({ ...p, referencia_recojo: e.target.value }))} className="mt-1 h-9" />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Acompañantes</label>
+                <Input type="number" min={0} max={20} value={form.num_acompanantes} onChange={e => setForm(p => ({ ...p, num_acompanantes: parseInt(e.target.value || '0', 10) }))} className="mt-1 h-9" />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Observaciones</label>
+              <textarea value={form.observaciones} onChange={e => setForm(p => ({ ...p, observaciones: e.target.value }))} rows={2} className="w-full mt-1 text-sm border rounded-md p-2" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setShowModal(false)}>Cancelar</Button>
+              <Button type="submit">Registrar Solicitud</Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal Gestionar Unidad / Chofer */}
+      {editingItem && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleUpdateUnit} className="bg-white dark:bg-[#121a29] rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl border">
+            <h2 className="font-bold text-base border-b pb-2">Gestionar Movilidad #{editingItem.id}</h2>
+            <div>
+              <label className="text-xs font-semibold">Estado</label>
+              <select value={editForm.estado} onChange={e => setEditForm(p => ({ ...p, estado: e.target.value }))} className="w-full mt-1 text-sm border rounded-md px-2.5 py-2">
+                {ESTADOS.map(es => <option key={es.id} value={es.id}>{es.label}</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Tipo Unidad</label>
+                <select value={editForm.tipo_unidad} onChange={e => setEditForm(p => ({ ...p, tipo_unidad: e.target.value }))} className="w-full mt-1 text-sm border rounded-md px-2.5 py-2">
+                  <option value="Automovil">Automóvil</option>
+                  <option value="Camioneta SUV">Camioneta SUV</option>
+                  <option value="Van / Minivan">Van / Minivan</option>
+                  <option value="Movilidad propia">Movilidad propia</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Placa</label>
+                <Input value={editForm.placa} onChange={e => setEditForm(p => ({ ...p, placa: e.target.value }))} className="mt-1 h-9" />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Chofer Asignado</label>
+              <Input value={editForm.chofer_asignado} onChange={e => setEditForm(p => ({ ...p, chofer_asignado: e.target.value }))} className="mt-1 h-9" />
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Observaciones</label>
+              <textarea value={editForm.observaciones} onChange={e => setEditForm(p => ({ ...p, observaciones: e.target.value }))} rows={2} className="w-full mt-1 text-sm border rounded-md p-2" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditingItem(null)}>Cancelar</Button>
+              <Button type="submit">Guardar Cambios</Button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  )
+}

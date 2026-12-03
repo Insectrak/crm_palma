@@ -6,6 +6,7 @@ import {
   PanelLeftClose, PanelLeftOpen,
   Shuffle, FileText, FileSpreadsheet, MessageCircle, Archive, Plug, Target, LayoutGrid, Activity,
   RotateCcw, LayoutDashboard, Megaphone, Trash2, Sparkles, ShieldCheck, Compass,
+  Car, Scale, Calculator, DollarSign, Award, FolderOpen, BookOpen, Map,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import useAuthStore from '@/store/authStore'
@@ -18,11 +19,19 @@ const MENU_ICONS = {
   inicio: Home,
   leads: Users2,
   agenda: CalendarDays,
+  movilidad: Car,
+  inventario_lotes: Calculator,
+  recursos: FolderOpen,
   chat: MessageCircle,
   llamadas: Phone,
   carga_masiva: Upload,
   supervision_control: ShieldCheck,
   gestion_lotes: FileSpreadsheet,
+  bandeja_legal: Scale,
+  estrategias_roi: DollarSign,
+  evaluacion_crm: Award,
+  comisiones: DollarSign,
+  libro_reclamaciones: BookOpen,
   dashboard_jefatura: LayoutDashboard,
   bolsa_tmk: RotateCcw,
   historicos: Archive,

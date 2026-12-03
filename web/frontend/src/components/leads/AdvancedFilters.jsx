@@ -53,6 +53,7 @@ const FIELD_ICONS = {
   filtro_fecha_gestion: Clock,
   filtro_fecha_cita: Calendar,
   filtro_cita_atendida: CheckCircle2,
+  tiene_proxima_accion: Clock,
 }
 
 // Operadores por tipo de campo. Las fechas tienen un operador FIJO segun
@@ -126,6 +127,7 @@ export default function AdvancedFilters({
     if (vals.filtro_fecha_gestion) list.push({ id: 'filtro_fecha_gestion', field: 'filtro_fecha_gestion', operator: 'eq', value: String(vals.filtro_fecha_gestion) })
     if (vals.filtro_fecha_cita) list.push({ id: 'filtro_fecha_cita', field: 'filtro_fecha_cita', operator: 'eq', value: String(vals.filtro_fecha_cita) })
     if (vals.filtro_cita_atendida) list.push({ id: 'filtro_cita_atendida', field: 'filtro_cita_atendida', operator: 'eq', value: String(vals.filtro_cita_atendida) })
+    if (vals.tiene_proxima_accion) list.push({ id: 'tiene_proxima_accion', field: 'tiene_proxima_accion', operator: 'eq', value: String(vals.tiene_proxima_accion) })
     return list
   }
 
@@ -180,6 +182,11 @@ export default function AdvancedFilters({
         v: 'filtro_fecha_gestion', label: 'Próxima gestión (Fecha / Estado)', group: 'Datos del lead',
         type: 'select', icon: Clock,
         description: 'Filtrar por vencidas, sin fecha asignada, hoy o al día.'
+      },
+      {
+        v: 'tiene_proxima_accion', label: 'Próxima acción (Tiene / No tiene)', group: 'Datos del lead',
+        type: 'select', icon: Clock,
+        description: 'Filtrar leads que tienen o no tienen una próxima acción o cita programada.'
       },
       {
         v: 'filtro_fecha_cita', label: 'Citas (Fecha)', group: 'Datos del lead',
@@ -399,6 +406,7 @@ export default function AdvancedFilters({
       filtro_fecha_gestion: '',
       filtro_fecha_cita: '',
       filtro_cita_atendida: '',
+      tiene_proxima_accion: '',
     }
     let estadoNew = ''
     newDraft.forEach(f => {
@@ -717,6 +725,13 @@ function ValueInput({
         { value: 'sin_fecha', label: '❓ Sin fecha asignada' },
         { value: 'hoy', label: '📅 Para hoy' },
         { value: 'al_dia', label: '✅ Al día / Futuras' },
+      ]} />
+  }
+  if (field === 'tiene_proxima_accion') {
+    return <PortalSelect value={value} onChange={onChange}
+      options={[
+        { value: 'con', label: '✅ Con próxima acción' },
+        { value: 'sin', label: '— Sin próxima acción' },
       ]} />
   }
   if (field === 'filtro_fecha_cita') {

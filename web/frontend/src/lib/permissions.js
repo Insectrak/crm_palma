@@ -55,6 +55,12 @@ export const PERMISSION_GROUPS = [
       { key: 'formularios.manage',  label: 'Gestionar formularios públicos' },
       { key: 'rotacion.manage',     label: 'Configurar reparto de leads' },
       { key: 'carga_masiva.use',    label: 'Carga masiva de leads' },
+      { key: 'catalogos.fuentes.manage', label: 'Gestionar glosario y alias de fuentes' },
+      { key: 'movilidad.manage',    label: 'Gestionar Control de Movilidad (unidades y choferes)' },
+      { key: 'legal.review',        label: 'Bandeja Legal: revisar y aprobar expedientes' },
+      { key: 'lotes.manage',        label: 'Gestionar inventario total de lotes' },
+      { key: 'separaciones.extend_expiry', label: 'Ampliar fecha de vencimiento de separaciones' },
+      { key: 'gerencia.comisiones', label: 'Dashboard Gerencia: Comisiones globales' },
     ],
   },
   {

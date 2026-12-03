@@ -90,6 +90,47 @@ def save_smtp_config(
     return {"ok": True}
 
 
+class SlaConfig(BaseModel):
+    alerta_inmediata_habilitada: bool = True
+    min_30m: int = 30
+    min_2h: int = 120
+    horas_24h: int = 24
+    separacion_vigencia_dias: int = 7
+
+
+@router.get("/sla")
+def get_sla_config(user: TokenData = Depends(get_current_user)):
+    defaults = SlaConfig().model_dump()
+    from app.database import get_db
+    with get_db() as conn:
+        _ensure_table(conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT value FROM public.app_settings WHERE key = 'sla_config' LIMIT 1")
+            row = cur.fetchone()
+            if row and isinstance(row[0], dict):
+                defaults.update(row[0])
+    return defaults
+
+
+@router.put("/sla")
+def save_sla_config(config: SlaConfig, admin: TokenData = Depends(require_admin)):
+    from app.database import get_db
+    import json
+    with get_db() as conn:
+        _ensure_table(conn)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO public.app_settings (key, value, updated_at)
+                VALUES ('sla_config', %s::jsonb, NOW())
+                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+                """,
+                (json.dumps(config.model_dump()),),
+            )
+        conn.commit()
+    return {"ok": True, **config.model_dump()}
+
+
 class SmtpTestRequest(BaseModel):
     to: str
 
@@ -457,6 +498,47 @@ def save_contact_permissions(
             )
         conn.commit()
     return {"ok": True}
+
+
+class SlaConfig(BaseModel):
+    alerta_inmediata_habilitada: bool = True
+    min_30m: int = 30
+    min_2h: int = 120
+    horas_24h: int = 24
+    separacion_vigencia_dias: int = 7
+
+
+@router.get("/sla")
+def get_sla_config(user: TokenData = Depends(get_current_user)):
+    defaults = SlaConfig().model_dump()
+    from app.database import get_db
+    with get_db() as conn:
+        _ensure_table(conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT value FROM public.app_settings WHERE key = 'sla_config' LIMIT 1")
+            row = cur.fetchone()
+            if row and isinstance(row[0], dict):
+                defaults.update(row[0])
+    return defaults
+
+
+@router.put("/sla")
+def save_sla_config(config: SlaConfig, admin: TokenData = Depends(require_admin)):
+    from app.database import get_db
+    import json
+    with get_db() as conn:
+        _ensure_table(conn)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO public.app_settings (key, value, updated_at)
+                VALUES ('sla_config', %s::jsonb, NOW())
+                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+                """,
+                (json.dumps(config.model_dump()),),
+            )
+        conn.commit()
+    return {"ok": True, **config.model_dump()}
 
 
 # ─── Sincronizacion movil (call log) ────────────────────────────────────────

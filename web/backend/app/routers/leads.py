@@ -113,6 +113,62 @@ def _has_ficha_tecnica_column() -> bool:
         return False
 
 
+_has_subestado_cached = None
+
+
+def _has_subestado_column() -> bool:
+    global _has_subestado_cached
+    if _has_subestado_cached is True:
+        return True
+    try:
+        from app.database import get_db
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'crm'
+                      AND table_name   = 'leads'
+                      AND column_name  = 'subestado_id'
+                    LIMIT 1
+                    """
+                )
+                exists = cur.fetchone() is not None
+                if exists:
+                    _has_subestado_cached = True
+                return exists
+    except Exception:  # noqa: BLE001
+        return False
+
+
+_has_legal_cols_cached = None
+
+
+def _has_legal_columns() -> bool:
+    global _has_legal_cols_cached
+    if _has_legal_cols_cached is True:
+        return True
+    try:
+        from app.database import get_db
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'crm'
+                      AND table_name   = 'leads'
+                      AND column_name  = 'legal_estado'
+                    LIMIT 1
+                    """
+                )
+                exists = cur.fetchone() is not None
+                if exists:
+                    _has_legal_cols_cached = True
+                return exists
+    except Exception:  # noqa: BLE001
+        return False
+
+
 
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 # V040: documento de identidad acepta DNI / CE / Pasaporte. La columna
@@ -420,6 +476,13 @@ def exportar_leads(
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
     from openpyxl.utils import get_column_letter
 
+    # Seguridad estricta: el rol 'asesor' nunca puede descargar/exportar bases de datos.
+    if getattr(current_user, "role", None) == "asesor" and not getattr(current_user, "permissions", {}).get("_all"):
+        raise HTTPException(
+            status_code=403,
+            detail="Los asesores no tienen permitido descargar o exportar bases de datos.",
+        )
+
     rows = leads_repository.find_for_export(
         filters, current_user, limit=limit, offset=offset
     )
@@ -605,6 +668,9 @@ def get_lead(
     tipo_doc_select = "l.tipo_documento" if _has_tipo_documento_column() else "NULL AS tipo_documento"
     ga_select = "COALESCE(l.gestion_especial_admin, FALSE) AS gestion_especial_admin, l.gestion_admin_at::text AS gestion_admin_at, l.gestion_admin_user_id::text AS gestion_admin_user_id" if _has_gestion_especial_admin_column() else "FALSE AS gestion_especial_admin, NULL AS gestion_admin_at, NULL AS gestion_admin_user_id"
     ft_select = "l.ficha_tecnica AS ficha_tecnica, COALESCE(l.ficha_tecnica_completada, FALSE) AS ficha_tecnica_completada" if _has_ficha_tecnica_column() else "'{}'::jsonb AS ficha_tecnica, FALSE AS ficha_tecnica_completada"
+    sub_select = "l.subestado_id AS subestado_id, sub.nombre AS subestado_nombre" if _has_subestado_column() else "NULL::int AS subestado_id, NULL::text AS subestado_nombre"
+    legal_select = "l.legal_estado AS legal_estado, l.legal_observaciones AS legal_observaciones, l.legal_revisado_at::text AS legal_revisado_at" if _has_legal_columns() else "'sin_enviar'::text AS legal_estado, NULL::text AS legal_observaciones, NULL::text AS legal_revisado_at"
+    sub_join = "LEFT JOIN crm.lead_subestados sub ON sub.id = l.subestado_id" if _has_subestado_column() else ""
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
@@ -648,6 +714,8 @@ def get_lead(
                     {tipo_doc_select},
                     {ga_select},
                     {ft_select},
+                    {sub_select},
+                    {legal_select},
                     v.asesor_id::text AS asesor_id,
                     v.supervisor_id::text AS supervisor_id,
                     (
@@ -746,6 +814,7 @@ def get_lead(
                 JOIN crm.leads l ON l.id = v.id
                 LEFT JOIN crm.api_clients ac ON ac.id = l.api_client_id
                 LEFT JOIN crm.sedes sed ON sed.id = l.sede_id
+                {sub_join}
                 -- V069.3: catalogo Meta/TikTok (campaign + form). fetch_status='ok'
                 -- evita devolver nombres cacheados con error.
                 LEFT JOIN crm.meta_catalog_cache mc_c
@@ -1237,16 +1306,46 @@ def create_lead(
     # tambien notificamos al supervisor para que se entere y lo asigne o
     # atienda. Antes solo se notificaba si habia asesor → supervisores no
     # se enteraban hasta entrar manualmente al CRM.
-    recipient = target_asesor or target_supervisor
-    if recipient:
-        from app.services.notification_service import notify_new_lead
-        lead_name = f"{data.nombres or ''} {data.apellidos or ''}".strip() or "Nuevo lead"
-        # V070.91 — lead_id para deep-link en mobile al tap.
-        notify_new_lead(
-            recipient, lead_name,
+    # Alerta 1 Inmediata al ingresar el lead: notificar tanto al asesor como al supervisor
+    lead_name = f"{data.nombres or ''} {data.apellidos or ''}".strip() or "Nuevo lead"
+    from app.services import notification_service
+    if target_asesor:
+        notification_service.notify_new_lead(
+            target_asesor, lead_name,
             performed_by=current_user.user_id,
             lead_id=new_id,
         )
+    if target_supervisor and str(target_supervisor) != str(current_user.user_id):
+        try:
+            asesor_label = "Cola de equipo"
+            if target_asesor:
+                with get_db() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "SELECT TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')) FROM auth.users WHERE id = %s::uuid",
+                            (target_asesor,),
+                        )
+                        ar = cur.fetchone()
+                        if ar and ar[0]:
+                            asesor_label = ar[0]
+            notification_service.notify(
+                "lead_created_supervisor",
+                str(target_supervisor),
+                context={"lead_name": lead_name, "asesor_name": asesor_label, "fuente": "CRM", "lead_id": new_id},
+                data={"type": "lead_created_supervisor", "lead_id": str(new_id)},
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[leads.create] error notificando supervisor inmediato lead=%s: %s", new_id, exc)
+    try:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE crm.leads SET sla_inmediato_notificado_at = NOW() WHERE id = %s",
+                    (new_id,),
+                )
+            conn.commit()
+    except Exception:  # noqa: BLE001
+        pass
 
     return {"id": new_id, "message": "Lead creado"}
 
@@ -1355,6 +1454,8 @@ class LeadUpdate(BaseModel):
     gestion_especial_admin: Optional[bool] = None
     # V124: Ficha técnica / Cuestionario de descubrimiento comercial
     ficha_tecnica: Optional[dict] = None
+    # V133: Subestado vinculado al estado
+    subestado_id: Optional[int] = None
 
     @field_validator("calidad", mode="before")
     @classmethod
@@ -1416,7 +1517,7 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
     NULLABLE_COLUMNS = {
         "tipo_cierre", "segunda_voz", "motivo_perdida", "motivo_perdida_otro",
         "fecha_proxima_gestion", "accion_proxima_gestion", "codigo_convenio", "referido_por", "observaciones",
-        "email", "ciudad", "trabajo", "dni", "tipo_documento", "campana",
+        "email", "ciudad", "trabajo", "dni", "tipo_documento", "campana", "subestado_id",
     }
 
     fields = {}
@@ -1512,6 +1613,51 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
                         if "accion_proxima_gestion" not in fields:
                             fields["accion_proxima_gestion"] = None
 
+                # V133 — Ficha de calificación obligatoria (5 campos clave)
+                # Exigir los 5 campos al calificar un lead o avanzar a Cita/Visita/Separación/Venta
+                sub_is_calificado = False
+                if fields.get("subestado_id"):
+                    try:
+                        cur.execute("SELECT nombre FROM crm.lead_subestados WHERE id = %s", (fields["subestado_id"],))
+                        sub_r = cur.fetchone()
+                        if sub_r and "calificad" in (sub_r["nombre"] or "").lower():
+                            sub_is_calificado = True
+                    except Exception:  # noqa: BLE001
+                        pass
+
+                requires_ficha_calif = sub_is_calificado or (
+                    bool(target_estado_id)
+                    and any(w in est_norm for w in ["calificad", "cita", "visita", "separac", "venta concretad"])
+                )
+                if requires_ficha_calif and _has_ficha_tecnica_column():
+                    cur.execute("SELECT ficha_tecnica FROM crm.leads WHERE id = %s", (lead_id,))
+                    existing_ft_row = cur.fetchone()
+                    merged_ft = dict((existing_ft_row or {}).get("ficha_tecnica") or {})
+                    if isinstance(ficha_tecnica_value, dict):
+                        for fk, fv in ficha_tecnica_value.items():
+                            if fv is not None:
+                                merged_ft[fk] = str(fv).strip()
+                    REQUIRED_CALIF_LABELS = {
+                        "necesidad_interes": "Necesidad / Interés del cliente",
+                        "autonomia_decision": "Autonomía de decisión",
+                        "capacidad_compra": "Capacidad de compra (monto inicial)",
+                        "ocupacion": "Ocupación del prospecto",
+                        "proyecto_interes": "Proyecto de interés",
+                    }
+                    missing_ft = [
+                        lbl for key, lbl in REQUIRED_CALIF_LABELS.items()
+                        if not (merged_ft.get(key) and str(merged_ft.get(key)).strip())
+                    ]
+                    if missing_ft:
+                        raise HTTPException(
+                            status_code=400,
+                            detail={
+                                "message": "Para calificar o avanzar el lead debes completar los 5 campos obligatorios de la ficha técnica.",
+                                "missing_fields": missing_ft,
+                                "code": "FICHA_CALIFICACION_INCOMPLETA",
+                            },
+                        )
+
     if fields or sede_id_in_payload or calidad_in_payload or ficha_tecnica_in_payload:
         _LEAD_COLUMNS = {
             "nombres", "apellidos", "telefono", "email", "ciudad",
@@ -1527,6 +1673,8 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
             "fecha_proxima_gestion", "accion_proxima_gestion", "motivo_perdida", "motivo_perdida_otro",
             "tipo_cierre", "segunda_voz",
         }
+        if _has_subestado_column():
+            _LEAD_COLUMNS.add("subestado_id")
         # V041: solo permitimos tipo_documento si la columna existe en DB.
         # Sin esta guarda, un PATCH con tipo_documento contra un schema sin
         # la migracion aplicada crashearia con "column does not exist".

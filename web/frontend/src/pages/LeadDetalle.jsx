@@ -26,6 +26,7 @@ import { buildTeamGroups, flattenGroups } from '@/lib/teamGroups'
 import { normalizePhonePEEdit } from '@/lib/phone'
 import CambioEstadoModal, { isEstadoSeguimiento, isEstadoPerdido, isEstadoMatricula, isEstadoOportunidadFutura, MOTIVOS_PERDIDA_OPCIONES, ACCIONES_OPORTUNIDAD_FUTURA_OPCIONES, requiresFormularioEspecifico } from '@/components/leads/CambioEstadoModal'
 import FichaTecnicaCard from '@/components/leads/FichaTecnicaCard'
+import ExpedienteLegalCard from '@/components/leads/ExpedienteLegalCard'
 import LeadHistorialCambios from '@/components/leads/LeadHistorialCambios'
 import MergedLeadBanner from '@/components/leads/MergedLeadBanner'
 import FusionarLeadModal from '@/components/leads/FusionarLeadModal'
@@ -1204,7 +1205,7 @@ function LlamadaEditForm({ llamada, resultados, onSaved, onCancel }) {
  * Fecha y hora de cita siempre montados en el DOM (ocultos con CSS).
  * Todo controlado con estado React normal.
  */
-function NuevoContactoForm({ leadId, tipos, tiposCita = [], resultados, estados = [], currentEstadoId, currentEstadoNombre, onSuccess, onCancel, defaultTipo, defaultTipoCita, defaultResultado }) {
+function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadProyecto = '', tipos, tiposCita = [], resultados, estados = [], currentEstadoId, currentEstadoNombre, onSuccess, onCancel, defaultTipo, defaultTipoCita, defaultResultado }) {
   // V070.44 — Default = primer item del catalogo.
   const primerTipo = defaultTipo
     || (Array.isArray(tipos) && tipos[0]?.nombre)
@@ -1226,6 +1227,11 @@ function NuevoContactoForm({ leadId, tipos, tiposCita = [], resultados, estados 
     fecha_cita_time: '09:00',
     duracion_minutos: '',
     nuevo_estado_id: '',
+    solicitar_movilidad: false,
+    movilidad_proyecto: leadProyecto || '',
+    movilidad_punto_recojo: '',
+    movilidad_referencia: '',
+    movilidad_acompanantes: 1,
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState(null)
@@ -1311,10 +1317,24 @@ function NuevoContactoForm({ leadId, tipos, tiposCita = [], resultados, estados 
     setIsSubmitting(true)
     setError(null)
     try {
-      await api.post(`/api/agenda/contacto/${leadId}`, payload)
+      const cRes = await api.post(`/api/agenda/contacto/${leadId}`, payload)
+      if (isCita && form.solicitar_movilidad && form.movilidad_punto_recojo.trim()) {
+        await api.post('/api/movilidad', {
+          lead_id: Number(leadId),
+          contacto_id: cRes.data?.id || null,
+          proyecto: (form.movilidad_proyecto || leadProyecto || 'Proyecto Palma del Río').trim(),
+          fecha_visita: fecha_cita,
+          punto_recojo: form.movilidad_punto_recojo.trim(),
+          referencia_recojo: form.movilidad_referencia.trim() || null,
+          num_acompanantes: parseInt(form.movilidad_acompanantes || '0', 10),
+          cliente_nombre: leadNombre || `Lead #${leadId}`,
+          cliente_telefono: leadTelefono || null,
+        }).catch(() => {})
+      }
       onSuccess()
     } catch (err) {
-      setError(err.response?.data?.detail || 'Error al registrar el contacto.')
+      const d = err.response?.data?.detail
+      setError(typeof d === 'object' && d?.message ? `${d.message}${d.missing_fields ? ` (${d.missing_fields.join(', ')})` : ''}` : (d || 'Error al registrar el contacto.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -1417,6 +1437,50 @@ function NuevoContactoForm({ leadId, tipos, tiposCita = [], resultados, estados 
                   <input type="time" value={form.fecha_cita_time} onChange={set('fecha_cita_time')}
                     className="w-full mt-1 text-sm border border-indigo-300 rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                 </div>
+              </div>
+
+              {/* Formato de Movilidad (Lady) al agendar Visita a Proyecto */}
+              <div className="bg-white/90 border border-indigo-200 rounded-lg p-2.5 space-y-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-indigo-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.solicitar_movilidad)}
+                    onChange={e => setForm(p => ({ ...p, solicitar_movilidad: e.target.checked }))}
+                  />
+                  Solicitar Movilidad para Visita a Proyecto (Formato Lady)
+                </label>
+                {form.solicitar_movilidad && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <Input
+                      placeholder="Proyecto a visitar *"
+                      value={form.movilidad_proyecto}
+                      onChange={e => setForm(p => ({ ...p, movilidad_proyecto: e.target.value }))}
+                      className="h-8 text-xs bg-white"
+                    />
+                    <Input
+                      type="number"
+                      min={0}
+                      max={20}
+                      placeholder="N° Acompañantes"
+                      value={form.movilidad_acompanantes}
+                      onChange={e => setForm(p => ({ ...p, movilidad_acompanantes: e.target.value }))}
+                      className="h-8 text-xs bg-white"
+                    />
+                    <Input
+                      required={form.solicitar_movilidad}
+                      placeholder="Punto exacto de recojo *"
+                      value={form.movilidad_punto_recojo}
+                      onChange={e => setForm(p => ({ ...p, movilidad_punto_recojo: e.target.value }))}
+                      className="h-8 text-xs bg-white sm:col-span-2"
+                    />
+                    <Input
+                      placeholder="Referencia adicional"
+                      value={form.movilidad_referencia}
+                      onChange={e => setForm(p => ({ ...p, movilidad_referencia: e.target.value }))}
+                      className="h-8 text-xs bg-white sm:col-span-2"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1601,7 +1665,7 @@ function inferDocumentType(value) {
   return 'DNI'
 }
 
-function EditLeadForm({ lead, estados, sedes = [], onSave, onCancel, canAssign, asesores, teamGroups, calidadCatalog = [], fuentes = [] }) {
+function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCancel, canAssign, asesores, teamGroups, calidadCatalog = [], fuentes = [] }) {
   // FLS (ADR-0011 Sprint 5): el form respeta los flags `field.leads.<x>.edit`
   // del rol del usuario. Si no puede editar, el input se deshabilita.
   // Si tampoco puede leer, el field se oculta entero (el value ya viene
@@ -1651,6 +1715,7 @@ function EditLeadForm({ lead, estados, sedes = [], onSave, onCancel, canAssign, 
     // pero solo se editaba via mobile/LeadFormScreen y merge dialog).
     trabajo:       lead.trabajo || '',
     calidad:       lead.calidad || '',
+    subestado_id:  lead.subestado_id != null ? String(lead.subestado_id) : '',
     // V065: sede de destino. Cadena vacia = "sin sede" en el form, se
     // convierte a null al enviar (el backend acepta null para limpiar).
     sede_id:       lead.sede_id || '',
@@ -1823,6 +1888,7 @@ function EditLeadForm({ lead, estados, sedes = [], onSave, onCancel, canAssign, 
         telefono:  normalizedPhone,
         campana:   campanaToSend,
         estado_id: form.estado_id ? parseInt(form.estado_id) : undefined,
+        subestado_id: form.subestado_id ? parseInt(form.subestado_id) : null,
         // V095.11 — fuente_id editable. Vacio = no enviar (no sobreescribir).
         // El backend valida FLS: admin + supervisor pueden, asesor recibe 403.
         fuente_id: form.fuente_id ? parseInt(form.fuente_id) : undefined,
@@ -1846,7 +1912,13 @@ function EditLeadForm({ lead, estados, sedes = [], onSave, onCancel, canAssign, 
       await api.patch(`/api/leads/${lead.id}`, patchData)
       onSave()
     } catch (err) {
-      setError(err.response?.data?.detail || 'Error al guardar los cambios.')
+      const det = err.response?.data?.detail
+      if (det && typeof det === 'object' && det.message) {
+        const extra = Array.isArray(det.missing_fields) ? ` Campos faltantes: ${det.missing_fields.join(', ')}` : ''
+        setError(`${det.message}${extra}`)
+      } else {
+        setError(det || 'Error al guardar los cambios.')
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -2111,7 +2183,7 @@ function EditLeadForm({ lead, estados, sedes = [], onSave, onCancel, canAssign, 
                 const newEstadoId = e.target.value
                 const targetEst = (estados || []).find(st => String(st.id) === String(newEstadoId))
                 setForm(p => {
-                  const next = { ...p, estado_id: newEstadoId }
+                  const next = { ...p, estado_id: newEstadoId, subestado_id: '' }
                   if (isEstadoMatricula(targetEst?.nombre) && !p.tipo_cierre) {
                     next.tipo_cierre = 'Cierre autónomo'
                   }
@@ -2127,6 +2199,25 @@ function EditLeadForm({ lead, estados, sedes = [], onSave, onCancel, canAssign, 
               ))}
             </select>
           </div>
+          {(() => {
+            const subs = (subestados || []).filter(sb => String(sb.estado_id) === String(form.estado_id))
+            if (subs.length === 0) return null
+            return (
+              <div className="col-span-2">
+                <Label className="text-xs">Subestado</Label>
+                <select
+                  value={form.subestado_id || ''}
+                  onChange={e => setForm(p => ({ ...p, subestado_id: e.target.value }))}
+                  className="w-full mt-1 text-sm border border-gray-200 rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">— Sin subestado —</option>
+                  {subs.map(sb => (
+                    <option key={sb.id} value={String(sb.id)}>{sb.nombre}</option>
+                  ))}
+                </select>
+              </div>
+            )
+          })()}
         </div>
 
         {/* V102: Formulario condicional para En seguimiento */}
@@ -2524,6 +2615,7 @@ export default function LeadDetalle() {
   const [citaEstados, setCitaEstados] = useState([])
   // V028: catálogo de temperatura del lead (configurable desde panel admin).
   const [calidadCatalog, setCalidadCatalog] = useState([])
+  const [subestados, setSubestados] = useState([])
   const [showWaModal, setShowWaModal] = useState(false)
   const [waMessage, setWaMessage] = useState('')
   const [sendingWa, setSendingWa] = useState(false)
@@ -2612,6 +2704,9 @@ export default function LeadDetalle() {
   useEffect(() => {
     api.get('/api/calidad')
       .then(res => { if (Array.isArray(res.data)) setCalidadCatalog(res.data) })
+      .catch(() => {})
+    api.get('/api/subestados')
+      .then(res => { if (Array.isArray(res.data)) setSubestados(res.data) })
       .catch(() => {})
   }, [])
 
@@ -3307,6 +3402,7 @@ export default function LeadDetalle() {
                 <EditLeadForm
                   lead={lead}
                   estados={estados}
+                  subestados={subestados}
                   asesores={asesores}
                   teamGroups={teamGroups}
                   canAssign={canAssign}
@@ -3417,6 +3513,9 @@ export default function LeadDetalle() {
                       value={lead.calidad}
                       render={v => <CalidadBadge value={v} catalog={calidadCatalog} />}
                     />
+                    {lead.subestado_nombre && (
+                      <DetailRow label="Subestado" value={lead.subestado_nombre} />
+                    )}
                     {lead.fecha_proxima_gestion && (
                       <DetailRow
                         label="Próx. gestión"
@@ -3611,6 +3710,9 @@ export default function LeadDetalle() {
             onSaveSuccess={fetchLead}
           />
 
+          {/* Checklist Documental Separación/Legal y Cotizador */}
+          <ExpedienteLegalCard lead={lead} onRefresh={fetchLead} />
+
           {/* Propiedades custom — valores capturados por mapeos patrón estándar.
               Solo se muestra si hay al menos una propiedad. */}
           {propiedades.length > 0 && (
@@ -3693,6 +3795,9 @@ export default function LeadDetalle() {
           {showNuevoContacto && (
             <NuevoContactoForm
               leadId={id}
+              leadNombre={`${lead.nombres || ''} ${lead.apellidos || ''}`.trim()}
+              leadTelefono={lead.telefono || ''}
+              leadProyecto={lead.ficha_tecnica?.proyecto_interes || lead.proyecto || ''}
               tipos={tiposContacto}
               tiposCita={tiposCita}
               resultados={resultadosContacto}

@@ -202,31 +202,53 @@ def _resolve_fuente_id(cur, fuente_raw: str, payload: Optional[IngestPayload] = 
         elif "facebook" in camp_name or "meta" in camp_name:
             key = "facebook"
 
-    canonical = _CANONICAL_FUENTES.get(key, key.capitalize() if key else "General")
+    canonical = _CANONICAL_FUENTES.get(key)
 
+    # 1. Buscar en aliases aprobados del glosario para evitar duplicados
+    try:
+        cur.execute(
+            """
+            SELECT f.id, f.nombre
+            FROM crm.fuente_aliases a
+            JOIN crm.fuentes f ON f.id = a.fuente_id
+            WHERE LOWER(TRIM(a.alias)) = LOWER(TRIM(%s)) AND f.activo = TRUE
+            LIMIT 1
+            """,
+            (key,),
+        )
+        alias_row = cur.fetchone()
+        if alias_row:
+            return alias_row["id"] if isinstance(alias_row, dict) else alias_row[0]
+    except Exception:  # noqa: BLE001
+        pass
+
+    target_names = (canonical, key) if canonical else (key, key)
     cur.execute(
-        "SELECT id, nombre FROM crm.fuentes WHERE LOWER(nombre) = LOWER(%s) OR LOWER(nombre) = LOWER(%s) ORDER BY id ASC LIMIT 1",
-        (canonical, key),
+        "SELECT id, nombre FROM crm.fuentes WHERE activo = TRUE AND (LOWER(TRIM(nombre)) = LOWER(%s) OR LOWER(TRIM(nombre)) = LOWER(%s)) ORDER BY id ASC LIMIT 1",
+        target_names,
     )
     row = cur.fetchone()
     if row:
         return row["id"] if isinstance(row, dict) else row[0]
 
-    # Auto-creación de la fuente canónica
-    try:
-        cur.execute(
-            "INSERT INTO crm.fuentes (nombre, activo) VALUES (%s, TRUE) ON CONFLICT (nombre) DO UPDATE SET activo = TRUE RETURNING id",
-            (canonical,),
-        )
-        created = cur.fetchone()
-        if created:
-            return created["id"] if isinstance(created, dict) else created[0]
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[ingest_core] error auto-creando fuente %s: %s", canonical, exc)
+    # Auto-creación restringida solo a fuentes canónicas reconocidas (evita duplicados tipo "Con Rede" / "Con red")
+    if canonical:
+        try:
+            cur.execute(
+                "INSERT INTO crm.fuentes (nombre, activo, es_glosario_aprobado) VALUES (%s, TRUE, TRUE) ON CONFLICT (nombre) DO UPDATE SET activo = TRUE RETURNING id",
+                (canonical,),
+            )
+            created = cur.fetchone()
+            if created:
+                return created["id"] if isinstance(created, dict) else created[0]
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[ingest_core] error auto-creando fuente %s: %s", canonical, exc)
+    else:
+        logger.info("[ingest_core] fuente '%s' no figura en el glosario aprobado; usando fuente general por defecto.", key)
 
-    cur.execute("SELECT id FROM crm.fuentes WHERE activo = TRUE ORDER BY id ASC LIMIT 1")
+    cur.execute("SELECT id FROM crm.fuentes WHERE activo = TRUE ORDER BY CASE WHEN LOWER(nombre) IN ('web', 'general') THEN 0 ELSE 1 END, id ASC LIMIT 1")
     fallback_row = cur.fetchone()
-    return fallback_row["id"] if fallback_row else None
+    return (fallback_row["id"] if isinstance(fallback_row, dict) else fallback_row[0]) if fallback_row else None
 
 
 def _next_supervisor(cur) -> Optional[str]:

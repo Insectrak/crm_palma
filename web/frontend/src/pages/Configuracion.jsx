@@ -16,6 +16,7 @@ import SafeTextInput from '@/components/ui/SafeTextInput'
 import TeamRotationPanel from '@/components/equipos/TeamRotationPanel'
 import SedesManager from '@/components/sedes/SedesManager'
 import DuplicatesManager from '@/components/admin/DuplicatesManager'
+import { SlaConfigPanel, InnosoftConfigPanel, FuenteAliasesBox } from '@/components/configuracion/SlaInnosoftPanel'
 import { cn } from '@/lib/utils'
 
 // Categorías de navegación. Cada una agrupa tabs relacionadas para
@@ -60,6 +61,8 @@ const TABS = [
   { id: 'chips',     group: 'comunicacion', label: 'Categorías Chat',  icon: Wand2,         roles: ['admin'],               description: 'Sugerencias rápidas para conversaciones con leads.' },
   { id: 'ia',        group: 'comunicacion', label: 'IA Clasificador',  icon: Bot,           roles: ['admin'],               description: 'Ajusta cómo la IA clasifica los chats entrantes de WhatsApp.' },
   { id: 'push',      group: 'comunicacion', label: 'Notificaciones',   icon: Phone,         roles: ['admin'],               description: 'Templates editables de las notificaciones push que reciben los asesores.' },
+  { id: 'sla',       group: 'comunicacion', label: 'Reglas SLA y Venc.', icon: Clock,       roles: ['admin'],               description: 'Alertas escalonadas (Inmediata, 30m, 2h, 24h) y vigencia automática de separaciones (7 días).' },
+  { id: 'innosoft',  group: 'empresa',      label: 'Conector Innosoft', icon: Server,       roles: ['admin'],               description: 'Integración administrativa / contable con Innosoft ERP y log de envíos.' },
   { id: 'movil',     group: 'comunicacion', label: 'Sincronización móvil', icon: RefreshCw, roles: ['admin'],               description: 'Frecuencia con que la app móvil sube el registro de llamadas al CRM.' },
   { id: 'correo',    group: 'comunicacion', label: 'Correo',           icon: Mail,          roles: ['admin'],               description: 'Servidor SMTP para invitaciones y alertas.' },
   // Mi cuenta
@@ -1660,13 +1663,16 @@ function CatalogoList({ title, description, endpoint, reorderEndpoint, hasIcon }
 }
 
 function FuentesManager() {
+  const [fuentesList, setFuentesList] = useState([])
+  useEffect(() => {
+    api.get('/api/fuentes').then(r => setFuentesList(Array.isArray(r.data) ? r.data : [])).catch(() => {})
+  }, [])
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-base font-semibold text-gray-900">Fuentes / Canales de Captación</h2>
+        <h2 className="text-base font-semibold text-gray-900">Fuentes / Canales de Captación (Glosario Aprobado)</h2>
         <p className="text-xs text-gray-400 mt-0.5">
-          Define las fuentes desde donde llegan los leads (wa mensaje, fb, ig, etc.).
-          Los cambios se reflejan en el gráfico de fuentes del dashboard.
+          Define las fuentes oficiales del glosario y sus alias para evitar variaciones duplicadas (ej. &quot;Con Rede&quot;).
         </p>
       </div>
       <CatalogoList
@@ -1675,6 +1681,7 @@ function FuentesManager() {
         endpoint="/api/fuentes"
         reorderEndpoint="/api/fuentes/reorder"
       />
+      <FuenteAliasesBox fuentes={fuentesList} />
     </div>
   )
 }
@@ -6820,6 +6827,8 @@ function PanelJefaturaPermisosTab() {
         {tab === 'chips' && isStrictAdmin && <ChipsLabelsManager />}
         {tab === 'ia' && isStrictAdmin && <AiClassifierConfigSection />}
         {tab === 'push' && isStrictAdmin && <NotificationsConfigSection />}
+        {tab === 'sla' && isStrictAdmin && <SlaConfigPanel />}
+        {tab === 'innosoft' && isStrictAdmin && <InnosoftConfigPanel />}
         {tab === 'movil' && isStrictAdmin && <MobileSyncSection />}
         {tab === 'mis_notifs' && (
           hasPerm('notificaciones.manage_own')

@@ -1,13 +1,14 @@
 import React from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Building2, FileSpreadsheet, GitBranch, BadgeCheck } from 'lucide-react'
+import { Building2, FileSpreadsheet, GitBranch, BadgeCheck, Calculator } from 'lucide-react'
 import Separaciones from '@/pages/Separaciones'
 import CierresLotesTab from '@/components/gestion-lotes/CierresLotesTab'
+import InventarioCotizadorTab from '@/components/gestion-lotes/InventarioCotizadorTab'
 
 export default function GestionLotes() {
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab')
-  const activeTab = rawTab === 'cierres' ? 'cierres' : 'separaciones'
+  const activeTab = rawTab === 'cierres' ? 'cierres' : (rawTab === 'inventario' ? 'inventario' : 'separaciones')
 
   const setTab = (tabId) => {
     setSearchParams({ tab: tabId }, { replace: true })
@@ -64,11 +65,26 @@ export default function GestionLotes() {
             <BadgeCheck size={15} />
             <span>Cierres</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('inventario')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'inventario'
+                ? 'bg-[#1F1D5C] text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Calculator size={15} />
+            <span>Inventario & Cotizador</span>
+          </button>
         </div>
       </div>
 
       {/* Contenido de la pestaña activa */}
-      {activeTab === 'separaciones' ? <Separaciones embedded /> : <CierresLotesTab />}
+      {activeTab === 'separaciones' && <Separaciones embedded />}
+      {activeTab === 'cierres' && <CierresLotesTab />}
+      {activeTab === 'inventario' && <InventarioCotizadorTab />}
     </div>
   )
 }

@@ -48,6 +48,15 @@ const LeadsCampanas = lazyWithReload(() => import('@/pages/LeadsCampanas'))
 const PapeleraLeads = lazyWithReload(() => import('@/pages/PapeleraLeads'))
 const GestionLotes = lazyWithReload(() => import('@/pages/GestionLotes'))
 const EstrategiasExternas = lazyWithReload(() => import('@/pages/EstrategiasExternas'))
+const ControlMovilidad = lazyWithReload(() => import('@/pages/ControlMovilidad'))
+const BandejaLegal = lazyWithReload(() => import('@/pages/BandejaLegal'))
+const InventarioLotes = lazyWithReload(() => import('@/pages/InventarioLotes'))
+const EstrategiasROI = lazyWithReload(() => import('@/pages/EstrategiasROI'))
+const EvaluacionCRM = lazyWithReload(() => import('@/pages/EvaluacionCRM'))
+const ComisionesGerencia = lazyWithReload(() => import('@/pages/ComisionesGerencia'))
+const RecursosComerciales = lazyWithReload(() => import('@/pages/RecursosComerciales'))
+const LibroReclamaciones = lazyWithReload(() => import('@/pages/LibroReclamaciones'))
+const LibroReclamacionesPublico = lazyWithReload(() => import('@/pages/LibroReclamacionesPublico'))
 
 /**
  * Ruta protegida: redirige al login si el usuario no está autenticado.
@@ -145,6 +154,9 @@ export default function App() {
 
             {/* Ruta pública: formulario de captura de leads (sin auth, sin Layout) */}
             <Route path="/f/:slug" element={<PublicForm />} />
+
+            {/* Ruta pública: Libro de Reclamaciones Virtual (INDECOPI) */}
+            <Route path="/libro-reclamaciones-publico" element={<LibroReclamacionesPublico />} />
 
             {/* Ruta pública: login */}
             <Route
@@ -348,6 +360,86 @@ export default function App() {
                 element={
                   <PermissionRoute permission="agenda.view" legacyRoles={['admin', 'supervisor', 'asesor']} menuKey="agenda">
                     <Agenda />
+                  </PermissionRoute>
+                }
+              />
+
+              {/* Control de Movilidad */}
+              <Route
+                path="movilidad"
+                element={
+                  <PermissionRoute permission="agenda.view" legacyRoles={['admin', 'supervisor', 'asesor']} menuKey="movilidad">
+                    <ControlMovilidad />
+                  </PermissionRoute>
+                }
+              />
+
+              {/* Inventario Total de Lotes y Cotizador */}
+              <Route
+                path="inventario-lotes"
+                element={
+                  <PermissionRoute permission="leads.view" legacyRoles={['admin', 'supervisor', 'asesor']} menuKey="inventario_lotes">
+                    <InventarioLotes />
+                  </PermissionRoute>
+                }
+              />
+
+              {/* Bandeja Legal (Sebastián) */}
+              <Route
+                path="bandeja-legal"
+                element={
+                  <PermissionRoute permission="legal.review" legacyRoles={['admin', 'supervisor']} menuKey="bandeja_legal">
+                    <BandejaLegal />
+                  </PermissionRoute>
+                }
+              />
+
+              {/* ROI por Estrategia Comercial */}
+              <Route
+                path="estrategias-roi"
+                element={
+                  <PermissionRoute permission="dashboards.view" legacyRoles={['admin', 'supervisor']} menuKey="estrategias_roi">
+                    <EstrategiasROI />
+                  </PermissionRoute>
+                }
+              />
+
+              {/* Evaluación Mensual CRM (95%) */}
+              <Route
+                path="evaluacion-crm"
+                element={
+                  <PermissionRoute menuKey="evaluacion_crm" allowByDefault>
+                    <EvaluacionCRM />
+                  </PermissionRoute>
+                }
+              />
+
+              {/* Comisiones Gerencia (acceso restringido) */}
+              <Route
+                path="comisiones"
+                element={
+                  <PermissionRoute permission="gerencia.comisiones" legacyRoles={['admin']} menuKey="comisiones">
+                    <ComisionesGerencia />
+                  </PermissionRoute>
+                }
+              />
+
+              {/* Recursos Comerciales */}
+              <Route
+                path="recursos"
+                element={
+                  <PermissionRoute menuKey="recursos" allowByDefault>
+                    <RecursosComerciales />
+                  </PermissionRoute>
+                }
+              />
+
+              {/* Libro de Reclamaciones Interno */}
+              <Route
+                path="libro-reclamaciones"
+                element={
+                  <PermissionRoute permission="config.manage" legacyRoles={['admin', 'supervisor']} menuKey="libro_reclamaciones">
+                    <LibroReclamaciones />
                   </PermissionRoute>
                 }
               />

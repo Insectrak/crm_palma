@@ -97,20 +97,34 @@ def webhook_lead(data: WebhookLeadIn):
                     "message": "Lead ya existe",
                 }
 
-            # ── 2. Buscar/crear fuente ──
+            # ── 2. Buscar fuente en glosario / aliases aprobados (sin crear duplicados) ──
             cur.execute(
-                "SELECT id FROM crm.fuentes WHERE nombre = %s",
+                """
+                SELECT f.id
+                FROM crm.fuente_aliases a
+                JOIN crm.fuentes f ON f.id = a.fuente_id
+                WHERE LOWER(TRIM(a.alias)) = LOWER(TRIM(%s)) AND f.activo = TRUE
+                LIMIT 1
+                """,
                 (data.fuente,),
             )
-            fuente_row = cur.fetchone()
-            if fuente_row:
-                fuente_id = fuente_row["id"]
+            alias_row = cur.fetchone()
+            if alias_row:
+                fuente_id = alias_row["id"]
             else:
                 cur.execute(
-                    "INSERT INTO crm.fuentes (nombre) VALUES (%s) RETURNING id",
+                    "SELECT id FROM crm.fuentes WHERE LOWER(TRIM(nombre)) = LOWER(TRIM(%s)) AND activo = TRUE LIMIT 1",
                     (data.fuente,),
                 )
-                fuente_id = cur.fetchone()["id"]
+                fuente_row = cur.fetchone()
+                if fuente_row:
+                    fuente_id = fuente_row["id"]
+                else:
+                    cur.execute(
+                        "SELECT id FROM crm.fuentes WHERE LOWER(nombre) IN ('whatsapp', 'web', 'general') AND activo = TRUE ORDER BY id ASC LIMIT 1"
+                    )
+                    fb_row = cur.fetchone()
+                    fuente_id = fb_row["id"] if fb_row else None
 
             # ── 3. Round-robin diario entre supervisores ──
             # Cuenta leads asignados HOY a cada supervisor.

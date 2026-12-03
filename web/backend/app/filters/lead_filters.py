@@ -75,6 +75,8 @@ class LeadFilters(BaseModel):
     # Subfiltros para citas agendadas: según fecha de cita y atención
     filtro_fecha_cita: Optional[str] = None
     filtro_cita_atendida: Optional[str] = None
+    # Filtro rápido: si el lead tiene o no una próxima acción programada ('con' | 'sin')
+    tiene_proxima_accion: Optional[str] = None
 
 
 def lead_filters_query(
@@ -118,6 +120,7 @@ def lead_filters_query(
     filtro_fecha_gestion: Optional[str] = None,
     filtro_fecha_cita: Optional[str] = None,
     filtro_cita_atendida: Optional[str] = None,
+    tiene_proxima_accion: Optional[str] = None,
 ) -> LeadFilters:
     """Dependency de FastAPI que arma `LeadFilters` desde query params."""
     return LeadFilters(
@@ -159,6 +162,7 @@ def lead_filters_query(
         filtro_fecha_gestion=filtro_fecha_gestion,
         filtro_fecha_cita=filtro_fecha_cita,
         filtro_cita_atendida=filtro_cita_atendida,
+        tiene_proxima_accion=tiene_proxima_accion,
     )
 
 
@@ -778,6 +782,22 @@ def apply_lead_filters(
             )
         elif fca in ("no_asistio", "no_asistieron"):
             parts.append(f"({cita_estado_expr} = 'no_asistio')")
+
+    # Filtro por presencia o ausencia de próxima acción / cita programada
+    if filters.tiene_proxima_accion:
+        tpa = filters.tiene_proxima_accion.strip().lower()
+        has_prox_expr = """(
+            l.fecha_proxima_gestion IS NOT NULL
+            OR EXISTS (
+                SELECT 1 FROM crm.contactos c_pa
+                WHERE c_pa.lead_id = l.id
+                  AND (c_pa.fecha_cita IS NOT NULL OR c_pa.fecha_proxima_accion IS NOT NULL)
+            )
+        )"""
+        if tpa in ("con", "si", "sí", "true", "1", "con_proxima_accion"):
+            parts.append(has_prox_expr)
+        elif tpa in ("sin", "no", "false", "0", "sin_proxima_accion"):
+            parts.append(f"NOT {has_prox_expr}")
         elif fca in ("cancelada", "canceladas"):
             parts.append(f"({cita_estado_expr} = 'cancelada')")
 

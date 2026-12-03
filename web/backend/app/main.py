@@ -93,6 +93,11 @@ from app.routers.reportes_especiales import router as reportes_especiales_router
 from app.routers.separaciones import router as separaciones_router
 from app.routers.cierres_lotes import router as cierres_lotes_router
 from app.routers.estrategias_externas import router as estrategias_externas_router
+from app.routers.movilidad import router as movilidad_router
+from app.routers.documentos_legal import router as documentos_legal_router
+from app.routers.lotes_cotizador import router as lotes_cotizador_router
+from app.routers.estrategias_roi import router as estrategias_roi_router
+from app.routers.integraciones_erp import router as integraciones_erp_router
 
 FRONTEND_DIR = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "static_frontend")
@@ -257,6 +262,11 @@ app.include_router(reportes_especiales_router)
 app.include_router(separaciones_router)
 app.include_router(cierres_lotes_router)
 app.include_router(estrategias_externas_router)
+app.include_router(movilidad_router)
+app.include_router(documentos_legal_router)
+app.include_router(lotes_cotizador_router)
+app.include_router(estrategias_roi_router)
+app.include_router(integraciones_erp_router)
 
 # V070.99 — Runtime config injection para el SPA.
 # Lee env vars frontend (VITE_*) y las inyecta en el HTML al servir como

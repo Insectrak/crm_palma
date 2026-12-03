@@ -467,25 +467,50 @@ def _resolve_fuente_id(cur, fuente_str):
     if not fuente_str:
         return None
     key = str(fuente_str).strip().lower()
-    canonical = _CANONICAL_FUENTES.get(key, key.capitalize())
+    canonical = _CANONICAL_FUENTES.get(key)
     try:
+        # 1. Resolver alias oficial en glosario
         cur.execute(
-            "SELECT id FROM crm.fuentes WHERE LOWER(nombre) = LOWER(%s) OR LOWER(nombre) = LOWER(%s) ORDER BY id ASC LIMIT 1",
-            (canonical, key),
+            """
+            SELECT f.id
+            FROM crm.fuente_aliases a
+            JOIN crm.fuentes f ON f.id = a.fuente_id
+            WHERE LOWER(TRIM(a.alias)) = LOWER(TRIM(%s)) AND f.activo = TRUE
+            LIMIT 1
+            """,
+            (key,),
+        )
+        alias_row = cur.fetchone()
+        if alias_row:
+            return alias_row["id"] if isinstance(alias_row, dict) else alias_row[0]
+
+        # 2. Match directo contra fuentes del glosario aprobado
+        target_names = (canonical, key) if canonical else (key, key)
+        cur.execute(
+            "SELECT id FROM crm.fuentes WHERE activo = TRUE AND (LOWER(TRIM(nombre)) = LOWER(%s) OR LOWER(TRIM(nombre)) = LOWER(%s)) ORDER BY id ASC LIMIT 1",
+            target_names,
         )
         row = cur.fetchone()
         if row:
             return row["id"] if isinstance(row, dict) else row[0]
+
+        # 3. Solo auto-crear si es una fuente canónica estándar del webhook; evitar duplicados arbitrarios
+        if canonical:
+            cur.execute(
+                "INSERT INTO crm.fuentes (nombre, activo, es_glosario_aprobado) VALUES (%s, TRUE, TRUE) ON CONFLICT (nombre) DO UPDATE SET activo = TRUE RETURNING id",
+                (canonical,),
+            )
+            created = cur.fetchone()
+            if created:
+                return created["id"] if isinstance(created, dict) else created[0]
+
         cur.execute(
-            "INSERT INTO crm.fuentes (nombre, activo) VALUES (%s, TRUE) ON CONFLICT (nombre) DO UPDATE SET activo = TRUE RETURNING id",
-            (canonical,),
+            "SELECT id FROM crm.fuentes WHERE activo = TRUE AND LOWER(nombre) IN ('web', 'general', 'manual') ORDER BY id ASC LIMIT 1"
         )
-        created = cur.fetchone()
-        if created:
-            return created["id"] if isinstance(created, dict) else created[0]
+        fb = cur.fetchone()
+        return (fb["id"] if isinstance(fb, dict) else fb[0]) if fb else None
     except Exception:  # noqa: BLE001
         return None
-    return None
 
 
 def _safe_uuid(value):
