@@ -33,6 +33,7 @@ import ConfirmDialog from '@/components/shared/ConfirmDialog'
 import { cn } from '@/lib/utils'
 import { WhatsAppSettings } from './Configuracion'
 import ApiClients from './ApiClients'
+import ReadApiKeysPanel from '@/components/integrations/ReadApiKeysPanel'
 
 const GLOBAL_ACCOUNT = '_global'
 
@@ -1245,6 +1246,7 @@ function FieldMappingsBanner() {
 
 const WHATSAPP_TAB_ID = 'whatsapp'
 const API_CLIENTS_TAB_ID = 'api-clients'
+const READ_API_KEYS_TAB_ID = 'read-api-keys'
 
 export default function Integraciones() {
   const [providers, setProviders] = useState([])
@@ -1262,6 +1264,7 @@ export default function Integraciones() {
       ...providerTabs,
       { id: WHATSAPP_TAB_ID, label: 'WhatsApp Business', icon: MessageCircle, kind: 'whatsapp' },
       { id: API_CLIENTS_TAB_ID, label: 'Proveedores externos', icon: Plug, kind: 'api-clients' },
+      { id: READ_API_KEYS_TAB_ID, label: 'API de Lectura', icon: Sparkles, kind: 'read-api-keys' },
     ]
   }, [providers])
 
@@ -1313,12 +1316,14 @@ export default function Integraciones() {
   const isProviderTab = !!activeProvider
   const isWhatsAppTab = tab === WHATSAPP_TAB_ID
   const isApiClientsTab = tab === API_CLIENTS_TAB_ID
+  const isReadApiKeysTab = tab === READ_API_KEYS_TAB_ID
   const activeTabMeta = tabs.find(t => t.id === tab)
   const TabIcon = activeTabMeta?.icon || Plug
 
   const tabDescription = (() => {
     if (isWhatsAppTab) return 'Configura tu número de WhatsApp Business y el token de Evolution API.'
     if (isApiClientsTab) return 'Genera API keys individuales para agencias, portales y partners. Cada lead queda atribuído al proveedor que lo envió.'
+    if (isReadApiKeysTab) return 'Genera llaves API de solo lectura (ro_...) para consultar leads, exportarlos a Excel y leer historial de estados sin permisos de modificación.'
     if (isProviderTab) {
       return activeProvider?.description
         || `Credenciales y cuentas conectadas a ${activeTabMeta?.label || 'este proveedor'}.`
@@ -1407,6 +1412,9 @@ export default function Integraciones() {
 
       {/* API Clients (multi-tenant) — embed inline cuando la tab esta activa */}
       {isApiClientsTab && <ApiClients embedded />}
+
+      {/* Llaves API de Solo Lectura */}
+      {isReadApiKeysTab && <ReadApiKeysPanel />}
     </div>
   )
 }
