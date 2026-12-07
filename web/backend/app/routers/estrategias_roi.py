@@ -4,6 +4,7 @@ Comisiones Gerenciales y Recursos Comerciales.
 """
 from __future__ import annotations
 
+import calendar
 import logging
 from datetime import date
 from typing import Optional
@@ -13,7 +14,7 @@ from fastapi.responses import Response
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, Field
 
-from app.auth.jwt import get_current_user, require_admin
+from app.auth.jwt import get_current_user
 from app.auth.permissions import check_permission, has_permission
 from app.auth.schemas import TokenData
 from app.database import get_db
@@ -32,7 +33,39 @@ class InversionCreateIn(BaseModel):
     campana: Optional[str] = None
     moneda: str = "PEN"
     monto_invertido: float = Field(..., ge=0)
+    ingreso_manual: Optional[float] = Field(None, ge=0)
+    separaciones_manual: Optional[int] = Field(None, ge=0)
+    ventas_manual: Optional[int] = Field(None, ge=0)
     notas: Optional[str] = None
+
+
+def _norm_strategy_key(name: Optional[str]) -> str:
+    return (name or "").strip().lower()
+
+
+def _resolve_canonical_bucket(raw_name: Optional[str], lead_fuente: Optional[str], existing_keys: set[str]) -> str:
+    """Atribuye primero a la fuente del lead si existe; sino normaliza alias comunes (facebook->fb, instagram->ig)."""
+    if lead_fuente and lead_fuente.strip():
+        return lead_fuente.strip().lower()
+    raw = _norm_strategy_key(raw_name)
+    if not raw:
+        return "sin estrategia"
+    alias_map = {
+        "facebook": "fb",
+        "facebook ads": "fb",
+        "meta ads": "fb",
+        "meta": "fb",
+        "instagram": "ig",
+        "instagram ads": "ig",
+        "tik tok": "tiktok",
+        "tiktok ads": "tiktok",
+    }
+    if raw in existing_keys:
+        return raw
+    mapped = alias_map.get(raw)
+    if mapped and mapped in existing_keys:
+        return mapped
+    return raw
 
 
 @router.get("")
@@ -52,7 +85,12 @@ def get_roi_estrategias(
                 """
                 SELECT i.id, i.anio, i.mes, i.estrategia, i.fuente_id,
                        f.nombre AS fuente_nombre, i.campana, i.moneda,
-                       i.monto_invertido::float AS monto_invertido, i.notas
+                       i.monto_invertido::float AS monto_invertido,
+                       i.ingreso_manual::float AS ingreso_manual,
+                       i.separaciones_manual,
+                       i.ventas_manual,
+                       COALESCE(i.origen_inversion, 'manual') AS origen_inversion,
+                       i.notas
                 FROM crm.estrategias_inversion i
                 LEFT JOIN crm.fuentes f ON f.id = i.fuente_id
                 WHERE i.anio = %s AND i.mes = %s
@@ -66,6 +104,7 @@ def get_roi_estrategias(
                 """
                 SELECT
                     COALESCE(NULLIF(TRIM(f.nombre), ''), NULLIF(TRIM(l.estrategia), ''), 'Sin fuente') AS estrategia_key,
+                    MIN(f.id) AS fuente_id,
                     COUNT(DISTINCT l.id)::int AS total_leads,
                     COUNT(DISTINCT l.id) FILTER (
                         WHERE EXISTS (SELECT 1 FROM crm.contactos c WHERE c.lead_id = l.id AND (c.fecha_cita IS NOT NULL OR LOWER(COALESCE(c.resultado,'')) LIKE '%%cita%%'))
@@ -85,45 +124,109 @@ def get_roi_estrategias(
             )
             lead_stats = {r["estrategia_key"].lower(): dict(r) for r in cur.fetchall()}
 
+            known_keys = set(lead_stats.keys()) | {_norm_strategy_key(r["estrategia"]) for r in inversiones}
+
+            # Separaciones del mes (con atribución por lead_id -> fuente si existe)
             cur.execute(
                 """
                 SELECT
-                    COALESCE(NULLIF(TRIM(estrategia), ''), 'Sin estrategia') AS est_key,
-                    COUNT(*) FILTER (WHERE tipo = 'separacion')::int AS sep_registros,
-                    COUNT(*) FILTER (WHERE tipo = 'cierre')::int AS venta_registros,
-                    COALESCE(SUM(monto_numerico) FILTER (WHERE tipo = 'separacion'), 0)::float AS monto_separaciones,
-                    COALESCE(SUM(monto_numerico) FILTER (WHERE tipo = 'cierre'), 0)::float AS monto_ventas
-                FROM crm.separaciones_registros
-                WHERE activo = TRUE AND anio = %s AND mes = %s
-                GROUP BY est_key
+                    sr.tipo,
+                    sr.estrategia,
+                    sr.monto_numerico::float AS monto_numerico,
+                    f.nombre AS lead_fuente_nombre
+                FROM crm.separaciones_registros sr
+                LEFT JOIN crm.leads l ON l.id = sr.lead_id
+                LEFT JOIN crm.fuentes f ON f.id = l.fuente_id
+                WHERE sr.activo = TRUE AND sr.anio = %s AND sr.mes = %s
                 """,
                 (y, m),
             )
-            sep_stats = {r["est_key"].lower(): dict(r) for r in cur.fetchall()}
+            sep_agg: dict[str, dict] = {}
+            for sr in cur.fetchall():
+                bkey = _resolve_canonical_bucket(sr.get("estrategia"), sr.get("lead_fuente_nombre"), known_keys)
+                slot = sep_agg.setdefault(bkey, {
+                    "est_key": sr.get("lead_fuente_nombre") or sr.get("estrategia") or bkey,
+                    "sep_registros": 0,
+                    "venta_registros": 0,
+                    "monto_separaciones": 0.0,
+                    "monto_ventas_sep": 0.0,
+                })
+                monto = float(sr.get("monto_numerico") or 0.0)
+                if sr.get("tipo") == "cierre":
+                    slot["venta_registros"] += 1
+                    slot["monto_ventas_sep"] += monto
+                else:
+                    slot["sep_registros"] += 1
+                    slot["monto_separaciones"] += monto
 
-    inv_map = {r["estrategia"].strip().lower(): r for r in inversiones}
-    all_keys = sorted(set(inv_map.keys()) | set(lead_stats.keys()) | set(sep_stats.keys()))
+            # Cierres de lotes (crm.cierres_lotes_registros) con monto_total y lead_id -> fuente
+            cur.execute(
+                """
+                SELECT
+                    cl.estrategia,
+                    cl.monto_total::float AS monto_total,
+                    cl.moneda,
+                    cl.tipo_cambio::float AS tipo_cambio,
+                    f.nombre AS lead_fuente_nombre
+                FROM crm.cierres_lotes_registros cl
+                LEFT JOIN crm.leads l ON l.id = cl.lead_id
+                LEFT JOIN crm.fuentes f ON f.id = l.fuente_id
+                WHERE cl.activo = TRUE AND cl.anio = %s AND cl.mes = %s
+                """,
+                (y, m),
+            )
+            cierre_agg: dict[str, dict] = {}
+            for cl in cur.fetchall():
+                bkey = _resolve_canonical_bucket(cl.get("estrategia"), cl.get("lead_fuente_nombre"), known_keys)
+                slot = cierre_agg.setdefault(bkey, {
+                    "est_key": cl.get("lead_fuente_nombre") or cl.get("estrategia") or bkey,
+                    "cierres_cnt": 0,
+                    "monto_cierres": 0.0,
+                })
+                monto = float(cl.get("monto_total") or 0.0)
+                if (cl.get("moneda") or "").upper() in ("DOLARES", "USD") and monto > 0:
+                    tc = float(cl.get("tipo_cambio") or 3.75)
+                    monto = round(monto * tc, 2)
+                slot["cierres_cnt"] += 1
+                slot["monto_cierres"] += monto
+
+    inv_map = {_norm_strategy_key(r["estrategia"]): r for r in inversiones}
+    all_keys = sorted(set(inv_map.keys()) | set(lead_stats.keys()) | set(sep_agg.keys()) | set(cierre_agg.keys()))
 
     rows = []
     for k in all_keys:
         inv = inv_map.get(k)
         ld = lead_stats.get(k, {})
-        sp = sep_stats.get(k, {})
+        sp = sep_agg.get(k, {})
+        cl = cierre_agg.get(k, {})
 
         display_name = (
             (inv or {}).get("estrategia")
             or ld.get("estrategia_key")
             or sp.get("est_key")
+            or cl.get("est_key")
             or k.title()
         )
         monto_inv = float((inv or {}).get("monto_invertido") or 0.0)
         leads_cnt = int(ld.get("total_leads") or 0)
         citas_cnt = int(ld.get("leads_con_cita") or 0)
-        sep_cnt = max(int(ld.get("leads_separacion") or 0), int(sp.get("sep_registros") or 0))
-        ventas_cnt = max(int(ld.get("leads_venta") or 0), int(sp.get("venta_registros") or 0))
-        ingreso_ventas = float(sp.get("monto_ventas") or 0.0)
+
+        sep_crm = max(int(ld.get("leads_separacion") or 0), int(sp.get("sep_registros") or 0))
+        ventas_crm = max(
+            int(ld.get("leads_venta") or 0),
+            int(sp.get("venta_registros") or 0),
+            int(cl.get("cierres_cnt") or 0),
+        )
+        sep_cnt = int(inv["separaciones_manual"]) if (inv and inv.get("separaciones_manual") is not None) else sep_crm
+        ventas_cnt = int(inv["ventas_manual"]) if (inv and inv.get("ventas_manual") is not None) else ventas_crm
+
+        ingreso_cierres = float(cl.get("monto_cierres") or 0.0)
+        ingreso_ventas_sep = float(sp.get("monto_ventas_sep") or 0.0)
         ingreso_sep = float(sp.get("monto_separaciones") or 0.0)
-        ingreso_total = ingreso_ventas if ingreso_ventas > 0 else ingreso_sep
+        ingreso_crm = round(max(ingreso_cierres, ingreso_ventas_sep) or ingreso_sep, 2)
+
+        es_ingreso_manual = bool(inv and inv.get("ingreso_manual") is not None)
+        ingreso_total = round(float(inv["ingreso_manual"]), 2) if es_ingreso_manual else ingreso_crm
 
         cpl = round(monto_inv / leads_cnt, 2) if leads_cnt > 0 and monto_inv > 0 else 0.0
         cac = round(monto_inv / ventas_cnt, 2) if ventas_cnt > 0 and monto_inv > 0 else 0.0
@@ -132,24 +235,31 @@ def get_roi_estrategias(
         rows.append({
             "inversion_id": (inv or {}).get("id"),
             "estrategia": display_name,
-            "fuente_id": (inv or {}).get("fuente_id"),
+            "fuente_id": (inv or {}).get("fuente_id") or ld.get("fuente_id"),
             "moneda": (inv or {}).get("moneda") or "PEN",
             "monto_invertido": monto_inv,
+            "origen_inversion": (inv or {}).get("origen_inversion") or "manual",
             "leads": leads_cnt,
             "citas": citas_cnt,
             "separaciones": sep_cnt,
+            "separaciones_manual": (inv or {}).get("separaciones_manual"),
             "ventas": ventas_cnt,
-            "ingreso_ventas": ingreso_ventas,
-            "ingreso_separaciones": ingreso_sep,
+            "ventas_manual": (inv or {}).get("ventas_manual"),
+            "ingreso_crm": ingreso_crm,
+            "ingreso_manual": (inv or {}).get("ingreso_manual"),
+            "es_ingreso_manual": es_ingreso_manual,
+            "ingreso_total": ingreso_total,
+            "ingreso_ventas": round(max(ingreso_cierres, ingreso_ventas_sep), 2),
+            "ingreso_separaciones": round(ingreso_sep, 2),
             "cpl": cpl,
             "cac": cac,
             "roi_pct": roi_pct,
             "notas": (inv or {}).get("notas") or "",
         })
 
-    rows.sort(key=lambda x: (-x["monto_invertido"], -x["ventas"], -x["leads"]))
+    rows.sort(key=lambda x: (-x["monto_invertido"], -x["ingreso_total"], -x["ventas"], -x["leads"]))
     total_inv = round(sum(r["monto_invertido"] for r in rows), 2)
-    total_ing = round(sum((r["ingreso_ventas"] or r["ingreso_separaciones"]) for r in rows), 2)
+    total_ing = round(sum(r["ingreso_total"] for r in rows), 2)
     total_leads = sum(r["leads"] for r in rows)
     total_ventas = sum(r["ventas"] for r in rows)
 
@@ -175,31 +285,173 @@ def upsert_estrategia_inversion(
     mon = data.moneda.strip().upper()
     if mon not in ("PEN", "USD"):
         raise HTTPException(status_code=400, detail="moneda debe ser PEN o USD")
+    est_clean = data.estrategia.strip()
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
                 """
-                INSERT INTO crm.estrategias_inversion (
-                    anio, mes, estrategia, fuente_id, campana, moneda, monto_invertido, notas, created_by
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::uuid)
-                ON CONFLICT (anio, mes, estrategia) DO UPDATE SET
-                    fuente_id = EXCLUDED.fuente_id,
-                    campana = EXCLUDED.campana,
-                    moneda = EXCLUDED.moneda,
-                    monto_invertido = EXCLUDED.monto_invertido,
-                    notas = EXCLUDED.notas,
-                    updated_at = NOW()
-                RETURNING id, anio, mes, estrategia, moneda, monto_invertido::float AS monto_invertido
+                SELECT id FROM crm.estrategias_inversion
+                WHERE anio = %s AND mes = %s AND LOWER(TRIM(estrategia)) = LOWER(TRIM(%s))
+                LIMIT 1
                 """,
-                (
-                    data.anio, data.mes, data.estrategia.strip(), data.fuente_id,
-                    data.campana, mon, data.monto_invertido, data.notas, user.user_id,
-                ),
+                (data.anio, data.mes, est_clean),
             )
+            existing = cur.fetchone()
+            if existing:
+                cur.execute(
+                    """
+                    UPDATE crm.estrategias_inversion
+                    SET fuente_id = COALESCE(%s, fuente_id),
+                        campana = COALESCE(%s, campana),
+                        moneda = %s,
+                        monto_invertido = %s,
+                        ingreso_manual = %s,
+                        separaciones_manual = %s,
+                        ventas_manual = %s,
+                        origen_inversion = 'manual',
+                        notas = %s,
+                        updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, anio, mes, estrategia, moneda,
+                              monto_invertido::float AS monto_invertido,
+                              ingreso_manual::float AS ingreso_manual,
+                              separaciones_manual, ventas_manual
+                    """,
+                    (
+                        data.fuente_id, data.campana, mon,
+                        data.monto_invertido, data.ingreso_manual,
+                        data.separaciones_manual, data.ventas_manual,
+                        data.notas, existing["id"],
+                    ),
+                )
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO crm.estrategias_inversion (
+                        anio, mes, estrategia, fuente_id, campana, moneda,
+                        monto_invertido, ingreso_manual, separaciones_manual, ventas_manual,
+                        origen_inversion, notas, created_by
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'manual', %s, %s::uuid)
+                    RETURNING id, anio, mes, estrategia, moneda,
+                              monto_invertido::float AS monto_invertido,
+                              ingreso_manual::float AS ingreso_manual,
+                              separaciones_manual, ventas_manual
+                    """,
+                    (
+                        data.anio, data.mes, est_clean, data.fuente_id,
+                        data.campana, mon, data.monto_invertido,
+                        data.ingreso_manual, data.separaciones_manual, data.ventas_manual,
+                        data.notas, user.user_id,
+                    ),
+                )
             row = dict(cur.fetchone())
         conn.commit()
     return row
+
+
+class SyncAdsIn(BaseModel):
+    anio: int = Field(..., ge=2020, le=2100)
+    mes: int = Field(..., ge=1, le=12)
+
+
+@router.post("/sync-ads")
+def sync_ads_spend(
+    data: SyncAdsIn,
+    user: TokenData = Depends(check_permission("dashboards.view", "admin")),
+):
+    """Consulta el gasto real en Meta Ads y TikTok Ads para el mes y lo carga en estrategias_inversion."""
+    from app.services.integrations import credentials_repo, meta_service, tiktok_service
+
+    last_day = calendar.monthrange(data.anio, data.mes)[1]
+    fecha_desde = f"{data.anio:04d}-{data.mes:02d}-01"
+    fecha_hasta = f"{data.anio:04d}-{data.mes:02d}-{last_day:02d}"
+
+    synced: list[dict] = []
+    warnings: list[str] = []
+
+    meta_ad_account_id = credentials_repo.get_plaintext("meta", "ad_account_id")
+    meta_token = credentials_repo.get_plaintext("meta", "ads_access_token")
+    if meta_ad_account_id and meta_token:
+        try:
+            insights = meta_service.fetch_campaign_insights(fecha_desde, fecha_hasta, meta_ad_account_id, meta_token)
+            meta_spend = float((insights.get("global") or {}).get("spend") or 0.0)
+            if meta_spend > 0:
+                synced.append({"plataforma": "Meta Ads", "estrategia": "fb", "spend": round(meta_spend, 2)})
+            else:
+                warnings.append("Meta Ads no reportó gasto para ese período.")
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"Error consultando Meta Ads: {exc}")
+    else:
+        warnings.append("Meta Ads no tiene ad_account_id / ads_access_token configurados.")
+
+    tk_token = None
+    tk_adv_id = None
+    for c in credentials_repo.list_credentials("tiktok"):
+        if c["key"] == "access_token" and c["has_value"]:
+            tk_token = credentials_repo.get_plaintext("tiktok", "access_token", c["account_id"])
+            tk_adv_id = c["account_id"]
+            break
+    if tk_token and tk_adv_id:
+        try:
+            tk_insights = tiktok_service.fetch_campaign_insights(fecha_desde, fecha_hasta, tk_adv_id, tk_token)
+            tk_spend = float((tk_insights.get("global") or {}).get("spend") or 0.0)
+            if tk_spend > 0:
+                synced.append({"plataforma": "TikTok Ads", "estrategia": "tiktok", "spend": round(tk_spend, 2)})
+            else:
+                warnings.append("TikTok Ads no reportó gasto para ese período.")
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"Error consultando TikTok Ads: {exc}")
+    else:
+        warnings.append("TikTok Ads no tiene access_token / advertiser_id configurados.")
+
+    if synced:
+        with get_db() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                for item in synced:
+                    est = item["estrategia"]
+                    cur.execute(
+                        "SELECT id, nombre FROM crm.fuentes WHERE activo = TRUE AND LOWER(TRIM(nombre)) = LOWER(%s) LIMIT 1",
+                        (est,),
+                    )
+                    f_row = cur.fetchone()
+                    est_name = f_row["nombre"] if f_row else est
+                    f_id = f_row["id"] if f_row else None
+
+                    cur.execute(
+                        "SELECT id FROM crm.estrategias_inversion WHERE anio = %s AND mes = %s AND LOWER(TRIM(estrategia)) = LOWER(%s) LIMIT 1",
+                        (data.anio, data.mes, est_name),
+                    )
+                    ex = cur.fetchone()
+                    if ex:
+                        cur.execute(
+                            """
+                            UPDATE crm.estrategias_inversion
+                            SET monto_invertido = %s,
+                                origen_inversion = 'ads_sync',
+                                fuente_id = COALESCE(%s, fuente_id),
+                                updated_at = NOW()
+                            WHERE id = %s
+                            """,
+                            (item["spend"], f_id, ex["id"]),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            INSERT INTO crm.estrategias_inversion (
+                                anio, mes, estrategia, fuente_id, moneda, monto_invertido, origen_inversion, notas, created_by
+                            )
+                            VALUES (%s, %s, %s, %s, 'PEN', %s, 'ads_sync', %s, %s::uuid)
+                            """,
+                            (data.anio, data.mes, est_name, f_id, item["spend"], f"Sincronizado desde {item['plataforma']}", user.user_id),
+                        )
+            conn.commit()
+
+    return {
+        "periodo": {"anio": data.anio, "mes": data.mes, "fecha_desde": fecha_desde, "fecha_hasta": fecha_hasta},
+        "synced": synced,
+        "warnings": warnings,
+    }
 
 
 @router.get("/evaluacion-crm")
@@ -296,7 +548,6 @@ def get_evaluacion_mensual_crm(
         sep_cnt = r["cierres_y_sep"] or 0
         pct_docs = (r["expedientes_con_docs"] / sep_cnt) if sep_cnt > 0 else 1.0
 
-        # Ponderación sumando 95% uso del CRM
         pts_gestion = round(pct_gestion * 25.0, 2)
         pts_sla = round(pct_sla * 20.0, 2)
         pts_ficha = round(pct_ficha * 20.0, 2)
