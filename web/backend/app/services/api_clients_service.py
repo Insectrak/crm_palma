@@ -20,7 +20,6 @@ import hmac
 import ipaddress
 import json
 import logging
-import secrets
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -28,6 +27,10 @@ from typing import Optional
 from psycopg2.extras import RealDictCursor
 
 from app.database import get_db
+from app.utils.api_key_utils import (
+    generate_prefixed_api_key,
+    parse_prefixed_api_key_prefix,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +51,7 @@ def generate_key() -> tuple[str, str, str]:
     La key plain se devuelve UNA SOLA VEZ al admin que la crea — luego
     desaparece del backend.
     """
-    prefix_random = secrets.token_urlsafe(PREFIX_LEN)[:PREFIX_LEN]
-    secret_random = secrets.token_urlsafe(SECRET_LEN * 2)[:SECRET_LEN]
-    key_full      = f"{KEY_PREFIX}{prefix_random}_{secret_random}"
-    key_prefix    = f"{KEY_PREFIX}{prefix_random}"
-    key_hash      = hashlib.sha256(key_full.encode("utf-8")).hexdigest()
-    return key_full, key_prefix, key_hash
+    return generate_prefixed_api_key(KEY_PREFIX, PREFIX_LEN, SECRET_LEN)
 
 
 def hash_key(key: str) -> str:
@@ -63,12 +61,7 @@ def hash_key(key: str) -> str:
 def parse_prefix(key: str) -> Optional[str]:
     """Extrae el prefix publico ('cli_xxxxxxxx') de una key recibida.
     Devuelve None si el formato no coincide."""
-    if not key or not key.startswith(KEY_PREFIX):
-        return None
-    parts = key.split("_")
-    if len(parts) < 3:
-        return None
-    return f"{KEY_PREFIX}{parts[1]}"
+    return parse_prefixed_api_key_prefix(key, KEY_PREFIX, PREFIX_LEN, SECRET_LEN)
 
 
 # ─── Validacion (lookup + timing-safe compare) ──────────────────────────────

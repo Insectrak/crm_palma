@@ -17,7 +17,6 @@ import io
 import ipaddress
 import json
 import logging
-import secrets
 import time
 from collections import deque
 from datetime import date, datetime, timezone
@@ -31,6 +30,10 @@ from pydantic import BaseModel, Field
 from app.auth.permissions import check_permission
 from app.auth.schemas import TokenData
 from app.database import get_db
+from app.utils.api_key_utils import (
+    generate_prefixed_api_key,
+    parse_prefixed_api_key_prefix,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,21 +50,11 @@ _RATE_WINDOWS: dict[str, deque[float]] = {}
 
 
 def _generate_key() -> tuple[str, str, str]:
-    prefix_rand = secrets.token_urlsafe(PREFIX_LEN)[:PREFIX_LEN]
-    secret_rand = secrets.token_urlsafe(SECRET_LEN * 2)[:SECRET_LEN]
-    full_key = f"{KEY_PREFIX}{prefix_rand}_{secret_rand}"
-    public_prefix = f"{KEY_PREFIX}{prefix_rand}"
-    key_hash = hashlib.sha256(full_key.encode("utf-8")).hexdigest()
-    return full_key, public_prefix, key_hash
+    return generate_prefixed_api_key(KEY_PREFIX, PREFIX_LEN, SECRET_LEN)
 
 
 def _parse_prefix(key: str) -> Optional[str]:
-    if not key or not key.startswith(KEY_PREFIX):
-        return None
-    parts = key.split("_")
-    if len(parts) < 3 or not parts[1]:
-        return None
-    return f"{KEY_PREFIX}{parts[1]}"
+    return parse_prefixed_api_key_prefix(key, KEY_PREFIX, PREFIX_LEN, SECRET_LEN)
 
 
 def _get_client_ip(request: Request) -> Optional[str]:
