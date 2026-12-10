@@ -78,6 +78,17 @@ export default function InventarioCotizadorTab() {
     loadData()
   }
 
+  const handleLiberarLote = async (lote) => {
+    if (!window.confirm(`¿Liberar el lote ${lote.proyecto} Mz.${lote.manzana || '—'} Lt.${lote.lote} y marcarlo como DISPONIBLE en tiempo real?`)) return
+    try {
+      const res = await api.post(`/api/lotes-inventario/${lote.id}/liberar`)
+      setMsg(res.data?.message || 'Lote liberado en inventario')
+      loadData()
+    } catch (err) {
+      setMsg(err?.response?.data?.detail || 'No se pudo liberar el lote')
+    }
+  }
+
   const openCotizador = (lote) => {
     const inicialSug = Math.round((lote.precio_lista * (lote.inicial_minima_pct || 10)) / 100)
     setQuoteModal(lote)
@@ -213,7 +224,12 @@ export default function InventarioCotizadorTab() {
                       {(l.estado || '').toUpperCase()}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                    {canManage && l.estado !== 'disponible' && (
+                      <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300" onClick={() => handleLiberarLote(l)}>
+                        Liberar
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" onClick={() => openCotizador(l)}>
                       <Calculator size={13} className="mr-1" /> Cotizar
                     </Button>

@@ -1334,6 +1334,7 @@ export default function DashboardSupervisionControl() {
                 <th className="py-3 px-3 text-center">Minutos</th>
                 <th className="py-3 px-3 text-center">Prom. Llamada</th>
                 <th className="py-3 px-3 text-center">Llam. / Lead</th>
+                <th className="py-3 px-3 text-center">Separaciones</th>
                 <th className="py-3 px-3 text-center">Ventas / Cierres</th>
               </tr>
             </thead>
@@ -1482,15 +1483,19 @@ export default function DashboardSupervisionControl() {
                       </div>
                     </td>
 
+                    <td className="py-3 px-3 text-center font-bold text-teal-600 dark:text-teal-400">
+                      {a.separaciones_periodo ?? 0}
+                    </td>
+
                     <td className="py-3 px-3 text-center font-bold text-emerald-600 dark:text-emerald-400">
-                      {a.matriculas_periodo ?? 0}
+                      {a.ventas_periodo ?? a.matriculas_periodo ?? 0}
                     </td>
                   </tr>
                 )
               })}
               {asesoresFiltrados.length === 0 && (
                 <tr>
-                  <td colSpan={15} className="py-8 text-center text-slate-400">
+                  <td colSpan={16} className="py-8 text-center text-slate-400">
                     No se encontraron asesores que coincidan con los filtros aplicados.
                   </td>
                 </tr>

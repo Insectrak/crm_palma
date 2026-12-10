@@ -621,16 +621,12 @@ def delete_contacto(
     contacto_id: int,
     current_user: TokenData = Depends(get_current_user),
 ):
-    if getattr(current_user, "role_id", None) is not None and not (has_permission(current_user, "agenda.edit") or has_permission(current_user, "leads.delete")):
-        raise HTTPException(status_code=403, detail="No tienes permiso para eliminar contactos.")
+    """Solo Gerencia/Admin puede eliminar contactos; toda eliminación queda auditada en interacciones_audit_log."""
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Por política de trazabilidad inalterable, solo Gerencia puede eliminar registros.")
 
-    """Elimina un contacto del historial. Permisos configurables para asesores."""
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            if current_user.role == "asesor" and getattr(current_user, "role_id", None) is None:
-                perms = _get_contact_permissions(cur)
-                if not perms.get("asesor_can_delete"):
-                    raise HTTPException(status_code=403, detail="No tienes permiso para eliminar contactos")
             cur.execute(
                 "DELETE FROM crm.contactos WHERE id = %s AND lead_id = %s RETURNING id",
                 (contacto_id, lead_id),
@@ -638,4 +634,4 @@ def delete_contacto(
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Contacto no encontrado")
         conn.commit()
-    return {"message": "Contacto eliminado"}
+    return {"message": "Contacto eliminado (auditado)"}

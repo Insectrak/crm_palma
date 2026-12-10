@@ -117,6 +117,7 @@ export default function Separaciones({ embedded = false }) {
   const [showFormModal, setShowFormModal] = useState(false)
   const [editingRow, setEditingRow] = useState(null)
   const [savingForm, setSavingForm] = useState(false)
+  const [lotesDisponibles, setLotesDisponibles] = useState([])
   const [formState, setFormState] = useState({
     tipo: 'separacion',
     anio: 2026,
@@ -124,6 +125,8 @@ export default function Separaciones({ embedded = false }) {
     asesor: '',
     proyecto: '',
     lote: '',
+    lote_id: '',
+    distrito_cliente: '',
     fecha_ingreso: '',
     fecha_vencimiento: '',
     monto_raw: '',
@@ -131,6 +134,10 @@ export default function Separaciones({ embedded = false }) {
     estado: 'SEPARADO',
     observaciones: '',
   })
+
+  useEffect(() => {
+    api.get('/api/lotes-inventario').then(r => setLotesDisponibles(r.data?.items || [])).catch(() => { })
+  }, [])
 
   const [showDriveCfgModal, setShowDriveCfgModal] = useState(false)
   const [driveUrlDraft, setDriveUrlDraft] = useState('')
@@ -299,6 +306,7 @@ export default function Separaciones({ embedded = false }) {
       if (y) defaultAnio = Number(y)
       if (m) defaultMes = Number(m)
     }
+    const nowLimaStr = new Date().toLocaleDateString('es-PE', { timeZone: 'America/Lima' })
     setEditingRow(null)
     setFormState({
       tipo: defaultTipo,
@@ -307,7 +315,9 @@ export default function Separaciones({ embedded = false }) {
       asesor: '',
       proyecto: '',
       lote: '',
-      fecha_ingreso: '',
+      lote_id: '',
+      distrito_cliente: '',
+      fecha_ingreso: defaultTipo === 'separacion' ? nowLimaStr : '',
       fecha_vencimiento: '',
       monto_raw: '',
       estrategia: '',
@@ -326,6 +336,8 @@ export default function Separaciones({ embedded = false }) {
       asesor: row.asesor || '',
       proyecto: row.proyecto || '',
       lote: row.lote || '',
+      lote_id: row.lote_id ? String(row.lote_id) : '',
+      distrito_cliente: row.distrito_cliente || '',
       fecha_ingreso: row.fecha_ingreso || '',
       fecha_vencimiento: row.fecha_vencimiento || '',
       monto_raw: row.monto_raw || (row.monto_numerico != null ? String(row.monto_numerico) : ''),
@@ -348,6 +360,7 @@ export default function Separaciones({ embedded = false }) {
         ...formState,
         anio: Number(formState.anio),
         mes: Number(formState.mes),
+        lote_id: formState.lote_id ? Number(formState.lote_id) : null,
       }
       if (editingRow) {
         await api.patch(`/api/separaciones/${editingRow.id}`, payload)
@@ -449,13 +462,12 @@ export default function Separaciones({ embedded = false }) {
       {/* Toast */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-[60] px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2 ${
-            toast.kind === 'error'
+          className={`fixed bottom-5 right-5 z-[60] px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2 ${toast.kind === 'error'
               ? 'bg-red-50 text-red-800 border-red-200'
               : toast.kind === 'info'
                 ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
                 : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-          }`}
+            }`}
         >
           <CheckCircle2 size={15} />
           <span>{toast.text}</span>
@@ -716,11 +728,10 @@ export default function Separaciones({ embedded = false }) {
           <button
             type="button"
             onClick={() => setSelectedPeriodo('')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              selectedPeriodo === ''
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${selectedPeriodo === ''
                 ? 'bg-[#1F1D5C] text-white'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-            }`}
+              }`}
           >
             Todos los meses
           </button>
@@ -732,11 +743,10 @@ export default function Separaciones({ embedded = false }) {
                 key={key}
                 type="button"
                 onClick={() => setSelectedPeriodo(active ? '' : key)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  active
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${active
                     ? 'bg-[#1F1D5C] text-white'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                }`}
+                  }`}
               >
                 {p.mes_nombre} {p.anio}
               </button>
@@ -811,33 +821,30 @@ export default function Separaciones({ embedded = false }) {
             <button
               type="button"
               onClick={() => setActiveSubTab('separaciones')}
-              className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
-                activeSubTab === 'separaciones'
+              className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${activeSubTab === 'separaciones'
                   ? 'bg-white dark:bg-[#0c121d] text-[#1F1D5C] dark:text-indigo-300 shadow-xs'
                   : 'text-slate-500'
-              }`}
+                }`}
             >
               Separaciones ({separacionesList.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveSubTab('cierres')}
-              className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
-                activeSubTab === 'cierres'
+              className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${activeSubTab === 'cierres'
                   ? 'bg-white dark:bg-[#0c121d] text-[#1F1D5C] dark:text-indigo-300 shadow-xs'
                   : 'text-slate-500'
-              }`}
+                }`}
             >
               Cierres y Ventas ({cierresList.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveSubTab('resumen')}
-              className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
-                activeSubTab === 'resumen'
+              className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${activeSubTab === 'resumen'
                   ? 'bg-white dark:bg-[#0c121d] text-[#1F1D5C] dark:text-indigo-300 shadow-xs'
                   : 'text-slate-500'
-              }`}
+                }`}
             >
               Resumen Estrategias y Asesores
             </button>
@@ -929,11 +936,10 @@ export default function Separaciones({ embedded = false }) {
                     </td>
                     <td className="py-2.5 px-3">
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                          r.origen === 'crm'
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${r.origen === 'crm'
                             ? 'bg-indigo-50 text-indigo-700'
                             : 'bg-slate-100 text-slate-600'
-                        }`}
+                          }`}
                       >
                         {r.origen === 'crm' ? 'CRM' : 'Drive'}
                       </span>
@@ -1135,11 +1141,10 @@ export default function Separaciones({ embedded = false }) {
                     key={f.id}
                     type="button"
                     onClick={() => setDiffFilter(f.id)}
-                    className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer ${
-                      diffFilter === f.id
+                    className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer ${diffFilter === f.id
                         ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                         : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
-                    }`}
+                      }`}
                   >
                     {f.label}
                   </button>
@@ -1172,13 +1177,12 @@ export default function Separaciones({ embedded = false }) {
                 return (
                   <label
                     key={item.sync_key}
-                    className={`block p-3 rounded-xl border cursor-pointer transition-all ${
-                      isAdd
+                    className={`block p-3 rounded-xl border cursor-pointer transition-all ${isAdd
                         ? 'border-emerald-200 bg-emerald-50/40 dark:bg-emerald-950/20'
                         : isMod
                           ? 'border-amber-200 bg-amber-50/40 dark:bg-amber-950/20'
                           : 'border-rose-200 bg-rose-50/40 dark:bg-rose-950/20'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-start gap-3">
                       <input
@@ -1196,13 +1200,12 @@ export default function Separaciones({ embedded = false }) {
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-slate-900 dark:text-white">{item.label}</span>
                           <span
-                            className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${
-                              isAdd
+                            className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${isAdd
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : isMod
                                   ? 'bg-amber-200 text-amber-900'
                                   : 'bg-rose-100 text-rose-800'
-                            }`}
+                              }`}
                           >
                             {isAdd ? '+ Nuevo en Drive' : isMod ? '~ Modificado' : '- Eliminado en Drive'}
                           </span>
@@ -1399,6 +1402,30 @@ export default function Separaciones({ embedded = false }) {
                 />
               </div>
               <div>
+                <label className="block font-semibold mb-1">Lote del Inventario (opcional)</label>
+                <select
+                  value={formState.lote_id || ''}
+                  onChange={(e) => {
+                    const lid = e.target.value
+                    const found = lotesDisponibles.find(l => String(l.id) === lid)
+                    setFormState((p) => ({
+                      ...p,
+                      lote_id: lid,
+                      proyecto: found ? found.proyecto : p.proyecto,
+                      lote: found ? `${found.manzana ? `Mz.${found.manzana} ` : ''}${found.lote}` : p.lote,
+                    }))
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                >
+                  <option value="">— Seleccionar lote —</option>
+                  {lotesDisponibles.map(l => (
+                    <option key={l.id} value={l.id}>
+                      {l.proyecto} · Mz.{l.manzana || '—'} Lt.{l.lote} ({l.estado})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label className="block font-semibold mb-1">Proyecto *</label>
                 <input
                   type="text"
@@ -1420,15 +1447,29 @@ export default function Separaciones({ embedded = false }) {
                   className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
                 />
               </div>
+              <div>
+                <label className="block font-semibold mb-1">Origen cliente (Distrito/Ciudad)</label>
+                <input
+                  type="text"
+                  value={formState.distrito_cliente || ''}
+                  onChange={(e) => setFormState((p) => ({ ...p, distrito_cliente: e.target.value }))}
+                  placeholder="Ej: Arequipa / Cayma / Lima"
+                  className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                />
+              </div>
 
               <div>
-                <label className="block font-semibold mb-1">Fecha Ingreso (DD/MM/YYYY)</label>
+                <label className="block font-semibold mb-1">
+                  Fecha Ingreso {formState.tipo === 'separacion' && <span className="text-[10px] text-amber-600">(Auto / Bloqueada)</span>}
+                </label>
                 <input
                   type="text"
                   value={formState.fecha_ingreso}
+                  disabled={formState.tipo === 'separacion'}
+                  readOnly={formState.tipo === 'separacion'}
                   onChange={(e) => setFormState((p) => ({ ...p, fecha_ingreso: e.target.value }))}
-                  placeholder="24/10/2026"
-                  className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                  placeholder="Automática al guardar"
+                  className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 disabled:opacity-75"
                 />
               </div>
               <div>

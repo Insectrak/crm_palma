@@ -1,6 +1,6 @@
-﻿import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Users, Plus, Trash2, Shield, Briefcase, UserCheck, Mail, Copy, Check, X, Clock, Send, MoreVertical, RefreshCw, Link2, Search, Pencil, Key, Sparkles, MailCheck, UserX, UserCog, Lock } from 'lucide-react'
+import { Users, Plus, Trash2, Shield, Briefcase, UserCheck, Mail, Copy, Check, X, Clock, Send, MoreVertical, RefreshCw, Link2, Search, Pencil, Key, Sparkles, MailCheck, UserX, UserCog, Lock, Award } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -285,6 +285,8 @@ export default function Usuarios() {
     }
   }, [])
 
+  const [evalModal, setEvalModal] = useState(null)
+
   useEffect(() => { fetchUsers() }, [fetchUsers])
 
   useEffect(() => {
@@ -377,6 +379,16 @@ export default function Usuarios() {
       setInviteError(err.response?.data?.detail || 'Error al enviar invitación')
     } finally {
       setInviteLoading(false)
+    }
+  }
+
+  const openEvalHistory = async (u) => {
+    setEvalModal({ user: u, loading: true, items: [] })
+    try {
+      const res = await api.get(`/api/estrategias-roi/evaluacion-crm/asesor/${u.id}`)
+      setEvalModal({ user: u, loading: false, items: res.data?.items || [] })
+    } catch {
+      setEvalModal({ user: u, loading: false, items: [] })
     }
   }
 
@@ -896,6 +908,7 @@ export default function Usuarios() {
                     {u.id !== user?.user_id ? (
                       <ActionMenu items={[
                         { icon: Pencil, label: 'Editar datos', onClick: () => handleEditOpen(u) },
+                        ...(u.role === 'asesor' || u.role === 'supervisor' ? [{ icon: Award, label: 'Evaluación Mensual CRM', onClick: () => openEvalHistory(u) }] : []),
                         // V087 — Acciones de credenciales agrupadas: primero la
                         // primaria (email automatico al usuario), despues el
                         // fallback manual (copiar URL si SMTP falla).
@@ -1662,6 +1675,39 @@ export default function Usuarios() {
                 </Button>
               </div>
             </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {evalModal && (
+        <Dialog open={true} onClose={() => setEvalModal(null)}>
+          <DialogHeader onClose={() => setEvalModal(null)}>
+            <span className="flex items-center gap-2"><Award size={16} className="text-indigo-600" /> Evaluación Mensual CRM · {evalModal.user.nombre_completo || evalModal.user.email}</span>
+          </DialogHeader>
+          <DialogContent>
+            {evalModal.loading ? (
+              <p className="text-xs text-slate-500 py-4 text-center">Cargando historial de evaluaciones...</p>
+            ) : evalModal.items.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">
+                Aún no hay evaluaciones mensuales guardadas para este perfil. Puedes registrar la nota cualitativa (5%) desde el módulo Evaluación CRM.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto">
+                {evalModal.items.map(ev => (
+                  <div key={ev.id} className="p-3 rounded-lg border text-xs space-y-1 bg-slate-50">
+                    <div className="flex items-center justify-between font-bold">
+                      <span>Período {String(ev.mes).padStart(2, '0')}/{ev.anio}</span>
+                      <span className="text-emerald-700">{ev.total_100} / 100 pts</span>
+                    </div>
+                    <div className="text-slate-600">
+                      Uso CRM (95%): <b>{ev.nota_crm_95}</b> · Nota Supervisor (5%): <b>{ev.nota_supervisor_5}</b>
+                    </div>
+                    {ev.comentarios && <p className="text-slate-700 italic">"{ev.comentarios}"</p>}
+                    <div className="text-[10px] text-slate-400">Evaluado por: {ev.evaluado_por_nombre || 'Supervisor / Gerencia'}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </DialogContent>
         </Dialog>
       )}

@@ -255,6 +255,41 @@ def update_lote(
     return dict(row)
 
 
+@router.post("/{lote_id}/liberar")
+def liberar_lote_inventario(
+    lote_id: int,
+    user: TokenData = Depends(check_permission("lotes.manage")),
+):
+    """Libera un lote separado o resuelto en tiempo real, retornándolo a estado disponible."""
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                UPDATE crm.lotes_inventario
+                SET estado = 'disponible',
+                    lead_id = NULL,
+                    asesor_id = NULL,
+                    updated_at = NOW()
+                WHERE id = %s AND activo = TRUE
+                RETURNING id, proyecto, manzana, lote, estado
+                """,
+                (lote_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Lote no encontrado")
+            cur.execute(
+                """
+                UPDATE crm.separaciones_registros
+                SET estado = 'LIBERADO', updated_at = NOW()
+                WHERE lote_id = %s AND activo = TRUE AND tipo = 'separacion' AND UPPER(COALESCE(estado,'')) = 'SEPARADO'
+                """,
+                (lote_id,),
+            )
+        conn.commit()
+    return {"message": "Lote liberado y disponible en tiempo real", "lote": dict(row)}
+
+
 @router.delete("/{lote_id}")
 def delete_lote(lote_id: int, user: TokenData = Depends(check_permission("lotes.manage"))):
     with get_db() as conn:

@@ -14,21 +14,30 @@ export default function ComisionesGerencia() {
   const [anio, setAnio] = useState(now.getFullYear())
   const [mes, setMes] = useState(now.getMonth() + 1)
   const [pctAsesor, setPctAsesor] = useState(2.0)
+  const [pctSegundaVoz, setPctSegundaVoz] = useState(1.0)
   const [pctSupervisor, setPctSupervisor] = useState(0.5)
-  const [data, setData] = useState({ totales: {}, items: [] })
+  const [soloValidadas, setSoloValidadas] = useState(true)
+  const [data, setData] = useState({ totales: {}, items: [], pendientes_legal: {} })
   const [error, setError] = useState('')
 
   const loadData = useCallback(async () => {
     setError('')
     try {
       const res = await api.get('/api/estrategias-roi/comisiones', {
-        params: { anio, mes, pct_asesor: pctAsesor, pct_supervisor: pctSupervisor },
+        params: {
+          anio,
+          mes,
+          pct_asesor: pctAsesor,
+          pct_segunda_voz: pctSegundaVoz,
+          pct_supervisor: pctSupervisor,
+          solo_validadas: soloValidadas,
+        },
       })
-      setData(res.data || { totales: {}, items: [] })
+      setData(res.data || { totales: {}, items: [], pendientes_legal: {} })
     } catch (e) {
       setError(e?.response?.data?.detail || 'Acceso restringido a Gerencia')
     }
-  }, [anio, mes, pctAsesor, pctSupervisor])
+  }, [anio, mes, pctAsesor, pctSegundaVoz, pctSupervisor, soloValidadas])
 
   useEffect(() => {
     loadData()
@@ -37,7 +46,7 @@ export default function ComisionesGerencia() {
   const tot = data.totales || {}
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-5">
+    <div className="p-3 sm:p-6 max-w-[1600px] mx-auto space-y-5">
       <div className="bg-white dark:bg-[#121a29] p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -60,16 +69,35 @@ export default function ComisionesGerencia() {
           </select>
           <Input type="number" value={anio} onChange={e => setAnio(parseInt(e.target.value || now.getFullYear(), 10))} className="w-24 h-9 text-sm" />
           <div className="flex items-center gap-1 text-xs">
-            <span>% Asesor:</span>
-            <Input type="number" step="0.1" value={pctAsesor} onChange={e => setPctAsesor(parseFloat(e.target.value || 0))} className="w-20 h-9 text-sm" />
+            <span>% Autónomo:</span>
+            <Input type="number" step="0.1" value={pctAsesor} onChange={e => setPctAsesor(parseFloat(e.target.value || 0))} className="w-16 h-9 text-sm" />
+          </div>
+          <div className="flex items-center gap-1 text-xs">
+            <span>% 2da Voz:</span>
+            <Input type="number" step="0.1" value={pctSegundaVoz} onChange={e => setPctSegundaVoz(parseFloat(e.target.value || 0))} className="w-16 h-9 text-sm" />
           </div>
           <div className="flex items-center gap-1 text-xs">
             <span>% Sup:</span>
-            <Input type="number" step="0.1" value={pctSupervisor} onChange={e => setPctSupervisor(parseFloat(e.target.value || 0))} className="w-20 h-9 text-sm" />
+            <Input type="number" step="0.1" value={pctSupervisor} onChange={e => setPctSupervisor(parseFloat(e.target.value || 0))} className="w-16 h-9 text-sm" />
           </div>
+          <label className="flex items-center gap-1.5 text-xs bg-slate-50 border rounded-md px-2.5 h-9 cursor-pointer">
+            <input type="checkbox" checked={soloValidadas} onChange={e => setSoloValidadas(e.target.checked)} />
+            Solo validadas por Legal
+          </label>
           <Button variant="outline" size="sm" onClick={loadData}><RefreshCw size={14} /></Button>
         </div>
       </div>
+
+      {soloValidadas && (data.pendientes_legal?.cantidad || 0) > 0 && (
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Hay <b>{data.pendientes_legal.cantidad}</b> cierre(s) (S/ {Number(data.pendientes_legal.volumen || 0).toLocaleString()}) esperando aprobación de Legal antes de comisionar.
+          </span>
+          <button type="button" onClick={() => setSoloValidadas(false)} className="font-bold underline cursor-pointer">
+            Ver todos sin filtrar
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center gap-2 text-sm">
@@ -97,9 +125,10 @@ export default function ComisionesGerencia() {
             <tr>
               <th className="px-4 py-3">Asesor</th>
               <th className="px-4 py-3 text-right">Separaciones</th>
-              <th className="px-4 py-3 text-right">Ventas Cerradas</th>
+              <th className="px-4 py-3 text-right">Cierres Autónomos</th>
+              <th className="px-4 py-3 text-right">Cierres 2da Voz</th>
               <th className="px-4 py-3 text-right">Volumen Ventas</th>
-              <th className="px-4 py-3 text-right">Comisión Asesor ({pctAsesor}%)</th>
+              <th className="px-4 py-3 text-right">Comisión Asesor</th>
               <th className="px-4 py-3 text-right">Comisión Sup. ({pctSupervisor}%)</th>
               <th className="px-4 py-3 text-right">Total</th>
             </tr>
@@ -109,7 +138,8 @@ export default function ComisionesGerencia() {
               <tr key={it.asesor} className="hover:bg-slate-50/60">
                 <td className="px-4 py-3 font-semibold">{it.asesor}</td>
                 <td className="px-4 py-3 text-right">{it.separaciones}</td>
-                <td className="px-4 py-3 text-right font-bold">{it.ventas}</td>
+                <td className="px-4 py-3 text-right font-bold">{it.ventas_autonomas ?? it.ventas}</td>
+                <td className="px-4 py-3 text-right">{it.ventas_segunda_voz ?? 0}</td>
                 <td className="px-4 py-3 text-right">S/ {Number(it.volumen_ventas).toLocaleString()}</td>
                 <td className="px-4 py-3 text-right text-emerald-700 font-semibold">S/ {Number(it.comision_asesor).toLocaleString()}</td>
                 <td className="px-4 py-3 text-right text-indigo-700">S/ {Number(it.comision_supervisor).toLocaleString()}</td>

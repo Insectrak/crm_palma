@@ -152,6 +152,24 @@ export default function ExpedienteLegalCard({ lead, onRefresh }) {
             <b>Observación de Legal:</b> {data.legal_observaciones}
           </div>
         )}
+        {data?.contrato_definitivo && (
+          <div className="p-3 rounded-xl bg-emerald-100/80 border border-emerald-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div>
+              <div className="font-bold text-emerald-950">Contrato Definitivo Listo para Imprimir</div>
+              <div className="text-emerald-800 font-mono">
+                {data.contrato_definitivo.codigo_correlativo || 'CTR'} · {data.contrato_definitivo.nombre_archivo}
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 text-xs bg-emerald-700 hover:bg-emerald-800 text-white shrink-0"
+              onClick={() => openAuthenticatedFile(`/api/documentos-legal/archivo/${data.contrato_definitivo.id}`, { filename: data.contrato_definitivo.nombre_archivo }).catch(err => setErrMsg(err?.response?.data?.detail || 'No se pudo descargar el contrato'))}
+            >
+              <Printer size={12} className="mr-1.5" /> Descargar / Imprimir Contrato
+            </Button>
+          </div>
+        )}
         {errMsg && <div className="p-2 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs">{errMsg}</div>}
         {msg && <div className="p-2 rounded bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs">{msg}</div>}
 
@@ -182,12 +200,17 @@ export default function ExpedienteLegalCard({ lead, onRefresh }) {
           {currentChk.items.map(it => (
             <div key={it.code} className="bg-white dark:bg-slate-900/60 border rounded-lg p-2.5 text-xs space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {it.completado
                     ? <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
                     : <AlertCircle size={15} className="text-amber-500 shrink-0" />
                   }
                   <span className="font-medium">{it.label}</span>
+                  {it.documento?.codigo_correlativo && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border">
+                      {it.documento.codigo_correlativo}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">

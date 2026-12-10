@@ -841,6 +841,14 @@ def get_resumen_supervision_control(
                         ) AS no_gestionados_24h,
                         COUNT(*) FILTER (
                             WHERE l.created_at >= %s AND l.created_at <= %s
+                              AND {NORMALIZED_STATE_EXPR} ~ '(reserv|separac)'
+                        ) AS separaciones_periodo,
+                        COUNT(*) FILTER (
+                            WHERE l.created_at >= %s AND l.created_at <= %s
+                              AND {NORMALIZED_STATE_EXPR} ~ '(ganad|matricul|venta concretad|cierr|inscrit)'
+                        ) AS ventas_periodo,
+                        COUNT(*) FILTER (
+                            WHERE l.created_at >= %s AND l.created_at <= %s
                               AND {NORMALIZED_STATE_EXPR} ~ '(ganad|matricul|reserv|separac|venta concretad|cierr|inscrit)'
                         ) AS matriculas_periodo,
                         COUNT(*) FILTER (
@@ -880,6 +888,8 @@ def get_resumen_supervision_control(
                     ROUND(COALESCE(act.duracion_total_seg, 0) / 60.0, 1) AS minutos_llamadas,
                     COALESCE(ca.agendados_primeras_citas, 0)::int AS agendados_primeras_citas,
                     COALESCE(ca.citas_reprogramadas_previas, 0)::int AS citas_reprogramadas_previas,
+                    COALESCE(ls.separaciones_periodo, 0)::int AS separaciones_periodo,
+                    COALESCE(ls.ventas_periodo, 0)::int AS ventas_periodo,
                     COALESCE(ls.matriculas_periodo, 0)::int AS matriculas_periodo,
                     ua.ultima_actividad_ts
                 FROM auth.users u
@@ -914,6 +924,10 @@ def get_resumen_supervision_control(
                     start_dt,
                     end_dt,
                     *sede_param_list,
+                    start_dt,
+                    end_dt,
+                    start_dt,
+                    end_dt,
                     start_dt,
                     end_dt,
                     start_dt,
@@ -1013,6 +1027,8 @@ def get_resumen_supervision_control(
                 agendados_eq = sum(a.get("agendados_primeras_citas", 0) for a in asesores_del_sup)
                 reprog_eq = sum(a.get("citas_reprogramadas_previas", 0) for a in asesores_del_sup)
                 en_gestion_eq = sum(a.get("leads_en_gestion", 0) for a in asesores_del_sup)
+                sep_eq = sum(a.get("separaciones_periodo", 0) for a in asesores_del_sup)
+                vta_eq = sum(a.get("ventas_periodo", 0) for a in asesores_del_sup)
                 matr = sum(a.get("matriculas_periodo", 0) for a in asesores_del_sup)
                 min_hablados = round(sum(float(a.get("minutos_llamadas", 0) or 0) for a in asesores_del_sup), 1)
                 activos_eq = sum(1 for a in asesores_del_sup if a.get("estado_actividad") == "activo")
@@ -1039,6 +1055,8 @@ def get_resumen_supervision_control(
                     "agendados_primeras_citas": agendados_eq,
                     "citas_reprogramadas_previas": reprog_eq,
                     "minutos_hablados": min_hablados,
+                    "separaciones": sep_eq,
+                    "ventas": vta_eq,
                     "matriculas": matr,
                 })
 

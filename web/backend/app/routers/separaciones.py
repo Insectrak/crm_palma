@@ -44,6 +44,9 @@ class RegistroCreateIn(BaseModel):
     asesor: Optional[str] = None
     proyecto: str
     lote: str
+    lote_id: Optional[int] = None
+    distrito_cliente: Optional[str] = None
+    validar_docs: bool = False
     fecha_ingreso: Optional[str] = None
     fecha_vencimiento: Optional[str] = None
     monto_raw: Optional[str] = None
@@ -60,6 +63,8 @@ class RegistroUpdateIn(BaseModel):
     asesor: Optional[str] = None
     proyecto: Optional[str] = None
     lote: Optional[str] = None
+    lote_id: Optional[int] = None
+    distrito_cliente: Optional[str] = None
     fecha_ingreso: Optional[str] = None
     fecha_vencimiento: Optional[str] = None
     motivo_ampliacion: Optional[str] = None
@@ -68,6 +73,81 @@ class RegistroUpdateIn(BaseModel):
     estado: Optional[str] = None
     observaciones: Optional[str] = None
     lead_id: Optional[int] = None
+
+
+_LIBERACION_ESTADOS = {"LIBERADO", "NO VA", "SOLICITUD DE DEVOLUCIÓN", "ANULADO", "RESUELTO"}
+_VENTA_ESTADOS = {"VENDIDO", "VENTA", "VENTAS"}
+
+
+def _sync_lote_estado(
+    cur,
+    *,
+    lote_id: Optional[int],
+    proyecto: Optional[str],
+    lote_str: Optional[str],
+    tipo: str,
+    estado_upper: Optional[str],
+    lead_id: Optional[int],
+) -> Optional[int]:
+    """Sincroniza el inventario real-time en crm.lotes_inventario al separar, vender o liberar un lote."""
+    target_id = lote_id
+    if not target_id and proyecto and lote_str:
+        cur.execute(
+            """
+            SELECT id FROM crm.lotes_inventario
+            WHERE activo = TRUE
+              AND LOWER(TRIM(proyecto)) = LOWER(TRIM(%s))
+              AND (
+                  LOWER(TRIM(COALESCE(manzana,'') || ' ' || lote)) = LOWER(TRIM(%s))
+                  OR LOWER(TRIM(lote)) = LOWER(TRIM(%s))
+              )
+            ORDER BY CASE WHEN LOWER(TRIM(lote)) = LOWER(TRIM(%s)) THEN 0 ELSE 1 END, id ASC
+            LIMIT 1
+            """,
+            (proyecto, lote_str, lote_str, lote_str),
+        )
+        row = cur.fetchone()
+        if row:
+            target_id = row["id"]
+    if not target_id:
+        return None
+
+    est = (estado_upper or "").strip().upper()
+    if est in _LIBERACION_ESTADOS:
+        cur.execute(
+            """
+            UPDATE crm.lotes_inventario
+            SET estado = 'disponible',
+                lead_id = NULL,
+                asesor_id = NULL,
+                updated_at = NOW()
+            WHERE id = %s AND activo = TRUE
+            """,
+            (target_id,),
+        )
+    elif est in _VENTA_ESTADOS or (tipo == "cierre" and est not in _LIBERACION_ESTADOS):
+        cur.execute(
+            """
+            UPDATE crm.lotes_inventario
+            SET estado = 'vendido',
+                lead_id = COALESCE(%s, lead_id),
+                updated_at = NOW()
+            WHERE id = %s AND activo = TRUE
+            """,
+            (lead_id, target_id),
+        )
+    elif est == "SEPARADO" or tipo == "separacion":
+        cur.execute(
+            """
+            UPDATE crm.lotes_inventario
+            SET estado = 'separado',
+                lead_id = COALESCE(%s, lead_id),
+                updated_at = NOW()
+            WHERE id = %s AND activo = TRUE
+            """,
+            (lead_id, target_id),
+        )
+    return target_id
 
 
 class DriveConfigIn(BaseModel):
@@ -265,9 +345,10 @@ def _fetch_filtered_rows(
         filters.append(
             "(COALESCE(asesor, '') ILIKE %s OR COALESCE(proyecto, '') ILIKE %s "
             "OR COALESCE(lote, '') ILIKE %s OR COALESCE(estrategia, '') ILIKE %s "
-            "OR COALESCE(observaciones, '') ILIKE %s)"
+            "OR COALESCE(observaciones, '') ILIKE %s OR COALESCE(codigo_correlativo, '') ILIKE %s "
+            "OR COALESCE(distrito_cliente, '') ILIKE %s)"
         )
-        params.extend([pat, pat, pat, pat, pat])
+        params.extend([pat, pat, pat, pat, pat, pat, pat])
 
     where_sql = " AND ".join(filters)
     cur.execute(
@@ -408,13 +489,20 @@ def create_separacion_registro(
         raise HTTPException(status_code=400, detail="mes inválido (1-12)")
 
     mes_nombre = MONTH_NAMES[data.mes]
-    fi_str, fi_date = sds.parse_date_flexible(data.fecha_ingreso)
-    if data.tipo == "separacion" and not fi_date:
-        fi_date = datetime.now(LIMA_TZ).date()
+    today_lima = datetime.now(LIMA_TZ).date()
+    if data.tipo == "separacion":
+        # Captura automática obligatoria en el momento de carga (campo bloqueado)
+        fi_date = today_lima
         fi_str = fi_date.strftime("%d/%m/%Y")
+    else:
+        fi_str, fi_date = sds.parse_date_flexible(data.fecha_ingreso)
+        if not fi_date:
+            fi_date = today_lima
+            fi_str = fi_date.strftime("%d/%m/%Y")
+
     fv_str, fv_date = sds.parse_date_flexible(data.fecha_vencimiento)
     # Vigencia automática de 7 días para separaciones si no se especifica fecha_vencimiento
-    if data.tipo == "separacion" and not fv_date and fi_date:
+    if data.tipo == "separacion" and (not fv_date or fv_date < fi_date):
         fv_date = fi_date + timedelta(days=7)
         fv_str = fv_date.strftime("%d/%m/%Y")
     monto_str, monto_num, moneda = sds.parse_money(data.monto_raw)
@@ -423,6 +511,47 @@ def create_separacion_registro(
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             actor_id, user_name = _resolve_actor(cur, admin)
+
+            if data.validar_docs and data.tipo == "separacion" and data.lead_id:
+                cur.execute(
+                    """
+                    SELECT tipo_documento, firmado_por_cliente
+                    FROM crm.lead_documentos
+                    WHERE lead_id = %s
+                      AND tipo_documento IN ('dni_cliente', 'voucher_deposito', 'recibo_separacion')
+                    """,
+                    (data.lead_id,),
+                )
+                found_docs = cur.fetchall()
+                by_t = {d["tipo_documento"]: d for d in found_docs}
+                missing = []
+                if "dni_cliente" not in by_t:
+                    missing.append("DNI del cliente")
+                if "voucher_deposito" not in by_t:
+                    missing.append("Voucher de depósito")
+                if "recibo_separacion" not in by_t or not by_t["recibo_separacion"].get("firmado_por_cliente"):
+                    missing.append("Recibo de separación firmado por el cliente")
+                if missing:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Faltan documentos obligatorios en el expediente del lead: {', '.join(missing)}",
+                    )
+
+            cur.execute("SELECT nextval(pg_get_serial_sequence('crm.separaciones_registros', 'id')) AS nid")
+            new_id = int(cur.fetchone()["nid"])
+            pref = "SEP" if data.tipo == "separacion" else "CIE"
+            codigo_corr = f"{pref}-{today_lima.year}-{new_id:05d}"
+
+            synced_lote_id = _sync_lote_estado(
+                cur,
+                lote_id=data.lote_id,
+                proyecto=sds._clean_str(data.proyecto),
+                lote_str=sds._clean_str(data.lote),
+                tipo=data.tipo,
+                estado_upper=estado_val,
+                lead_id=data.lead_id,
+            )
+
             cur.execute(
                 """
                 SELECT COALESCE(MAX(orden_fila), 0) + 1 AS next_orden
@@ -436,8 +565,9 @@ def create_separacion_registro(
             cur.execute(
                 """
                 INSERT INTO crm.separaciones_registros (
-                    tipo, anio, mes, mes_nombre, orden_fila,
-                    asesor, proyecto, lote,
+                    id, tipo, anio, mes, mes_nombre, orden_fila,
+                    asesor, proyecto, lote, lote_id,
+                    codigo_correlativo, distrito_cliente,
                     fecha_ingreso, fecha_ingreso_date,
                     fecha_vencimiento, fecha_vencimiento_date,
                     monto_raw, monto_numerico, moneda,
@@ -445,8 +575,9 @@ def create_separacion_registro(
                     origen, lead_id, created_by, updated_by
                 )
                 VALUES (
-                    %s, %s, %s, %s, %s,
-                    %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s,
                     %s, %s,
                     %s, %s,
                     %s, %s, %s,
@@ -456,8 +587,9 @@ def create_separacion_registro(
                 RETURNING *
                 """,
                 (
-                    data.tipo, data.anio, data.mes, mes_nombre, next_orden,
-                    sds._clean_str(data.asesor), sds._clean_str(data.proyecto), sds._clean_str(data.lote),
+                    new_id, data.tipo, data.anio, data.mes, mes_nombre, next_orden,
+                    sds._clean_str(data.asesor), sds._clean_str(data.proyecto), sds._clean_str(data.lote), synced_lote_id or data.lote_id,
+                    codigo_corr, sds._clean_str(data.distrito_cliente),
                     fi_str, fi_date,
                     fv_str, fv_date,
                     monto_str, monto_num, moneda,
@@ -539,16 +671,20 @@ def update_separacion_registro(
             if "mes" in sent and sent["mes"] and 1 <= int(sent["mes"]) <= 12:
                 updates["mes"] = int(sent["mes"])
                 updates["mes_nombre"] = MONTH_NAMES[int(sent["mes"])]
-            for text_col in ("asesor", "proyecto", "lote", "estrategia", "observaciones"):
+            for text_col in ("asesor", "proyecto", "lote", "estrategia", "observaciones", "distrito_cliente"):
                 if text_col in sent:
                     updates[text_col] = sds._clean_str(sent[text_col])
+            if "lote_id" in sent:
+                updates["lote_id"] = sent["lote_id"]
             if "estado" in sent:
                 est_clean = sds._clean_str(sent["estado"])
                 updates["estado"] = est_clean.upper() if est_clean else None
             if "fecha_ingreso" in sent:
-                fi_str, fi_date = sds.parse_date_flexible(sent["fecha_ingreso"])
-                updates["fecha_ingreso"] = fi_str
-                updates["fecha_ingreso_date"] = fi_date
+                # La fecha de ingreso de separaciones es capturada automáticamente y no editable salvo Gerencia explícito en cierres
+                if existing.get("tipo") == "cierre":
+                    fi_str, fi_date = sds.parse_date_flexible(sent["fecha_ingreso"])
+                    updates["fecha_ingreso"] = fi_str
+                    updates["fecha_ingreso_date"] = fi_date
             if "fecha_vencimiento" in sent:
                 fv_str, fv_date = sds.parse_date_flexible(sent["fecha_vencimiento"])
                 if fv_date != existing.get("fecha_vencimiento_date"):
@@ -590,6 +726,16 @@ def update_separacion_registro(
                 params,
             )
             updated = dict(cur.fetchone())
+
+            _sync_lote_estado(
+                cur,
+                lote_id=updated.get("lote_id"),
+                proyecto=updated.get("proyecto"),
+                lote_str=updated.get("lote"),
+                tipo=updated.get("tipo") or "separacion",
+                estado_upper=updated.get("estado"),
+                lead_id=updated.get("lead_id"),
+            )
 
             before_snap = sds._serialize_row_snapshot(existing)
             after_snap = sds._serialize_row_snapshot(updated)

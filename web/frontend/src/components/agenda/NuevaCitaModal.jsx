@@ -54,15 +54,19 @@ export default function NuevaCitaModal({
   const [results, setResults] = useState([])
   const [searching, setSearching] = useState(false)
   const [lead, setLead] = useState(null)
-  const [tipo, setTipo] = useState((tiposCita[0]?.nombre) || 'Cita oficina Bustamante')
+  const [tipo, setTipo] = useState('En oficina')
   const [date, setDate] = useState(todayIso())
   const [time, setTime] = useState(nextRoundHour())
   const [urlReunion, setUrlReunion] = useState('')
+  const [movProyecto, setMovProyecto] = useState('')
+  const [movPuntoRecojo, setMovPuntoRecojo] = useState('')
+  const [movAcompanantes, setMovAcompanantes] = useState(1)
   const [notas, setNotas] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
   const debounceRef = useRef(null)
 
+  const isProyecto = tipo === 'Cita al proyecto' || (tipo || '').toLowerCase().includes('proyecto')
   const isVirtual = (tipo || '').toLowerCase().includes('virtual') || (tipo || '').toLowerCase().includes('video') || (tipo || '').toLowerCase().includes('meet') || (tipo || '').toLowerCase().includes('zoom')
 
   // ESC cierra.
@@ -93,13 +97,6 @@ export default function NuevaCitaModal({
     return () => clearTimeout(debounceRef.current)
   }, [query, lead])
 
-  // Default tipo cuando llega el catalogo.
-  useEffect(() => {
-    if (tiposCita.length > 0 && !tiposCita.some(t => t.nombre === tipo)) {
-      setTipo(tiposCita[0].nombre)
-    }
-  }, [tiposCita, tipo])
-
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError(null)
@@ -107,6 +104,10 @@ export default function NuevaCitaModal({
     if (!date || !time) { setError('Indica fecha y hora.'); return }
     if (isVirtual && (!urlReunion || !urlReunion.trim())) {
       setError('La URL de la reunión (Meet, Zoom, etc.) es obligatoria para citas virtuales.')
+      return
+    }
+    if (isProyecto && (!movPuntoRecojo.trim() || !movProyecto.trim())) {
+      setError('Para Cita al proyecto debes ingresar el Proyecto y Punto de recojo (Control de Movilidad - Lady).')
       return
     }
     const fechaCita = `${date}T${time}:00`
@@ -117,22 +118,26 @@ export default function NuevaCitaModal({
     }
     setSubmitting(true)
     try {
-      // V096.2.2 — Bug fix de la hora "3:59 p.m." en agenda:
-      // El backend reconoce que es una cita via `tipo_contacto = 'cita'`
-      // (literal) O `resultado = 'cita_agendada'` (literal snake_case).
-      // Si no reconoce ninguno, NO valida fecha_cita y la agenda fallback
-      // a `created_at` (la hora exacta de creacion = "3:59 p.m.").
-      //
-      // Asi que enviamos los DOS marcadores literales + el tipo de
-      // comunicacion (llamada/presencial/etc) va en tipo_cita.
-      await api.post(`/api/leads/${lead.id}/contactos`, {
+      const res = await api.post(`/api/leads/${lead.id}/contactos`, {
         tipo_contacto: 'cita',          // marcador para el backend
-        tipo_cita:     tipo,            // modalidad: llamada / presencial / video / etc
+        tipo_cita:     tipo,            // En oficina | Domiciliaria | Meet | Cita al proyecto
         resultado:     'cita_agendada', // marcador para el backend
         fecha_cita:    fechaCita,
         url_reunion:   isVirtual && urlReunion.trim() ? urlReunion.trim() : null,
         notas:         notas || null,
       })
+      if (isProyecto) {
+        await api.post('/api/movilidad', {
+          lead_id: Number(lead.id),
+          contacto_id: res.data?.id || null,
+          proyecto: movProyecto.trim(),
+          fecha_visita: fechaCita,
+          punto_recojo: movPuntoRecojo.trim(),
+          num_acompanantes: parseInt(movAcompanantes || '1', 10),
+          cliente_nombre: lead.nombres ? `${lead.nombres} ${lead.apellidos || ''}`.trim() : `Lead #${lead.id}`,
+          cliente_telefono: lead.telefono || null,
+        }).catch(() => {})
+      }
       onCreated?.()
       onClose?.()
     } catch (err) {
@@ -257,26 +262,51 @@ export default function NuevaCitaModal({
 
           {/* Tipo de Cita */}
           <div>
-            <label className="text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1 block">Tipo de Cita</label>
+            <label className="text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1 block">Tipo de Cita <span className="text-red-500">*</span></label>
             <select
               value={tipo}
               onChange={e => setTipo(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
-              {tiposCita.length === 0 ? (
-                <>
-                  <option value="Cita oficina Bustamante">Cita oficina Bustamante</option>
-                  <option value="Cita oficina Umacollo">Cita oficina Umacollo</option>
-                  <option value="Cita Exteriores">Cita Exteriores</option>
-                  <option value="Cita Virtual">Cita Virtual</option>
-                </>
-              ) : (
-                tiposCita.map(t => (
-                  <option key={t.id || t.codigo || t.nombre} value={t.nombre}>{t.nombre}</option>
-                ))
-              )}
+              <option value="En oficina">En oficina</option>
+              <option value="Domiciliaria">Domiciliaria</option>
+              <option value="Meet">Meet</option>
+              <option value="Cita al proyecto">Cita al proyecto</option>
             </select>
           </div>
+
+          {isProyecto && (
+            <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 space-y-2 animate-in fade-in duration-150">
+              <div className="text-xs font-bold text-amber-900">Control de Movilidad — Formato Lady (Obligatorio)</div>
+              <input
+                type="text"
+                required={isProyecto}
+                value={movProyecto}
+                onChange={e => setMovProyecto(e.target.value)}
+                placeholder="Proyecto a visitar *"
+                className="w-full px-3 py-1.5 text-sm border border-amber-300 rounded-md bg-white"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  required={isProyecto}
+                  value={movPuntoRecojo}
+                  onChange={e => setMovPuntoRecojo(e.target.value)}
+                  placeholder="Punto de recojo *"
+                  className="w-full px-3 py-1.5 text-sm border border-amber-300 rounded-md bg-white"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={movAcompanantes}
+                  onChange={e => setMovAcompanantes(e.target.value)}
+                  placeholder="Acompañantes"
+                  className="w-full px-3 py-1.5 text-sm border border-amber-300 rounded-md bg-white"
+                />
+              </div>
+            </div>
+          )}
 
           {/* URL de reunión virtual */}
           {isVirtual && (

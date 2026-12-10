@@ -419,8 +419,8 @@ class BulkDeleteRequest(BaseModel):
 
 
 @router.delete("/bulk", status_code=200)
-def delete_llamadas_bulk(data: BulkDeleteRequest, admin: TokenData = Depends(require_supervisor_or_admin)):
-    """Elimina múltiples llamadas en una sola operación. Solo supervisor y admin."""
+def delete_llamadas_bulk(data: BulkDeleteRequest, admin: TokenData = Depends(require_admin)):
+    """Elimina múltiples llamadas en una sola operación. Solo Gerencia/Admin (auditado)."""
     if not data.ids:
         raise HTTPException(status_code=400, detail="Sin IDs para eliminar")
     with get_db() as conn:
@@ -432,8 +432,8 @@ def delete_llamadas_bulk(data: BulkDeleteRequest, admin: TokenData = Depends(req
 
 
 @router.delete("/{llamada_id}", status_code=200)
-def delete_llamada(llamada_id: int, admin: TokenData = Depends(require_supervisor_or_admin)):
-    """Elimina una llamada sincronizada. Solo supervisor y admin."""
+def delete_llamada(llamada_id: int, admin: TokenData = Depends(require_admin)):
+    """Elimina una llamada sincronizada. Solo Gerencia/Admin (auditado)."""
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM crm.llamadas WHERE id = %s RETURNING id", (llamada_id,))

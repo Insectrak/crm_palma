@@ -31,6 +31,7 @@ import LeadHistorialCambios from '@/components/leads/LeadHistorialCambios'
 import MergedLeadBanner from '@/components/leads/MergedLeadBanner'
 import FusionarLeadModal from '@/components/leads/FusionarLeadModal'
 import { getFichaTecnicaStats } from '@/lib/fichaTecnica'
+import useCopyProtection from '@/hooks/useCopyProtection'
 
 /**
  * Formato de fecha-hora ISO a legible en español.
@@ -64,12 +65,12 @@ function ContactoIcon({ tipo }) {
     )
   }
   const map = {
-    llamada:       { Icon: Phone,        color: 'text-indigo-500', bg: 'bg-indigo-50' },
-    whatsapp:      { Icon: MessageSquare,color: 'text-green-500',  bg: 'bg-green-50' },
-    email:         { Icon: Mail,         color: 'text-purple-500', bg: 'bg-purple-50' },
-    presencial:    { Icon: Users,        color: 'text-orange-500', bg: 'bg-orange-50' },
-    nota:          { Icon: FileText,     color: 'text-gray-500',   bg: 'bg-gray-50' },
-    cambio_estado: { Icon: Tag,          color: 'text-amber-500',  bg: 'bg-amber-50' },
+    llamada: { Icon: Phone, color: 'text-indigo-500', bg: 'bg-indigo-50' },
+    whatsapp: { Icon: MessageSquare, color: 'text-green-500', bg: 'bg-green-50' },
+    email: { Icon: Mail, color: 'text-purple-500', bg: 'bg-purple-50' },
+    presencial: { Icon: Users, color: 'text-orange-500', bg: 'bg-orange-50' },
+    nota: { Icon: FileText, color: 'text-gray-500', bg: 'bg-gray-50' },
+    cambio_estado: { Icon: Tag, color: 'text-amber-500', bg: 'bg-amber-50' },
   }
   const { Icon, color, bg } = map[norm] || map.nota
   return (
@@ -105,15 +106,15 @@ function EstadoBadge({ estadoId, estados }) {
  * añadir un motivo nuevo solo requiere extender este objeto.
  */
 const MOTIVO_META = {
-  inicial:               { label: 'Asignación inicial',           Icon: UserPlus,    color: 'text-emerald-600 bg-emerald-50 border-emerald-200' },
-  campana_exclusiva:     { label: '🎯 Leads Campañas (Exclusivo)', Icon: Megaphone,   color: 'text-purple-600 bg-purple-50 border-purple-200' },
-  auto_asignacion:       { label: '⚡ Reparto Automático',         Icon: Shuffle,     color: 'text-blue-600 bg-blue-50 border-blue-200' },
-  round_robin:           { label: 'Round-robin',                  Icon: Shuffle,     color: 'text-sky-600 bg-sky-50 border-sky-200' },
-  manual_admin:          { label: 'Reasignación (admin)',         Icon: ArrowRight,  color: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
-  manual_supervisor:     { label: 'Reasignación',                 Icon: ArrowRight,  color: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
-  derivacion_supervisor: { label: 'Derivación entre supervisores',Icon: ArrowRight,  color: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
-  derivacion_antecedente:{ label: 'Devuelto por antecedentes',    Icon: History,     color: 'text-teal-600 bg-teal-50 border-teal-200' },
-  liberacion:            { label: 'Liberación',                   Icon: UserMinus,   color: 'text-amber-600 bg-amber-50 border-amber-200' },
+  inicial: { label: 'Asignación inicial', Icon: UserPlus, color: 'text-emerald-600 bg-emerald-50 border-emerald-200' },
+  campana_exclusiva: { label: '🎯 Leads Campañas (Exclusivo)', Icon: Megaphone, color: 'text-purple-600 bg-purple-50 border-purple-200' },
+  auto_asignacion: { label: '⚡ Reparto Automático', Icon: Shuffle, color: 'text-blue-600 bg-blue-50 border-blue-200' },
+  round_robin: { label: 'Round-robin', Icon: Shuffle, color: 'text-sky-600 bg-sky-50 border-sky-200' },
+  manual_admin: { label: 'Reasignación (admin)', Icon: ArrowRight, color: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
+  manual_supervisor: { label: 'Reasignación', Icon: ArrowRight, color: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
+  derivacion_supervisor: { label: 'Derivación entre supervisores', Icon: ArrowRight, color: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
+  derivacion_antecedente: { label: 'Devuelto por antecedentes', Icon: History, color: 'text-teal-600 bg-teal-50 border-teal-200' },
+  liberacion: { label: 'Liberación', Icon: UserMinus, color: 'text-amber-600 bg-amber-50 border-amber-200' },
 }
 
 /**
@@ -136,7 +137,7 @@ function AsignacionesHistorial({ items }) {
             const meta = MOTIVO_META[it.motivo] || MOTIVO_META.manual_supervisor
             const { Icon } = meta
             const anterior = it.asesor_anterior_nombre || (it.asesor_anterior_id ? '—' : 'Sin asignar')
-            const nuevo    = it.asesor_nuevo_nombre    || (it.asesor_nuevo_id    ? '—' : 'Liberado')
+            const nuevo = it.asesor_nuevo_nombre || (it.asesor_nuevo_id ? '—' : 'Liberado')
             return (
               <li key={it.id} className="flex gap-3">
                 <div className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${meta.color}`}>
@@ -380,12 +381,12 @@ function AntecedentesHistorial({
   }
 
   const sourceLabel = (src) => {
-    if (src === 'crm_activo')   return 'Duplicado activo'
+    if (src === 'crm_activo') return 'Duplicado activo'
     if (src === 'crm_inactivo') return 'Lead anterior'
     return 'Histórico'
   }
   const sourceClass = (src) => {
-    if (src === 'crm_activo')   return 'bg-rose-50 text-rose-700 border-rose-200'
+    if (src === 'crm_activo') return 'bg-rose-50 text-rose-700 border-rose-200'
     if (src === 'crm_inactivo') return 'bg-indigo-50 text-indigo-700 border-indigo-200'
     return 'bg-amber-50 text-amber-700 border-amber-200'
   }
@@ -448,11 +449,10 @@ function AntecedentesHistorial({
               return (
                 <li
                   key={`${h.source}-${h.id}`}
-                  className={`border rounded-md p-2.5 transition-colors ${
-                    dim
+                  className={`border rounded-md p-2.5 transition-colors ${dim
                       ? 'border-gray-150 bg-gray-50/60 opacity-75'
                       : 'border-amber-100 bg-amber-50/40'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -572,14 +572,14 @@ function AntecedentesSummary({ summary, total }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-semibold">{total} antecedente{total !== 1 ? 's' : ''}</span>
         <span className="text-amber-700">·</span>
-        <SummaryStat label="por teléfono"     value={by_telefono} tone="emerald" />
-        <SummaryStat label="por DNI"          value={by_dni}      tone="blue" />
-        <SummaryStat label="por ambos"        value={by_ambos}    tone="purple" />
+        <SummaryStat label="por teléfono" value={by_telefono} tone="emerald" />
+        <SummaryStat label="por DNI" value={by_dni} tone="blue" />
+        <SummaryStat label="por ambos" value={by_ambos} tone="purple" />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] text-amber-800">
         <SummaryStat label="con asesor" value={con_asesor} tone="gray" />
         <span className="text-amber-700">·</span>
-        <SummaryStat label="en cola"    value={sin_asesor} tone="gray" />
+        <SummaryStat label="en cola" value={sin_asesor} tone="gray" />
       </div>
     </div>
   )
@@ -588,9 +588,9 @@ function AntecedentesSummary({ summary, total }) {
 function SummaryStat({ label, value, tone = 'gray' }) {
   const toneMap = {
     emerald: 'text-emerald-700',
-    blue:    'text-blue-700',
-    purple:  'text-purple-700',
-    gray:    'text-gray-700',
+    blue: 'text-blue-700',
+    purple: 'text-purple-700',
+    gray: 'text-gray-700',
   }
   if (value === 0) {
     return <span className="text-gray-400">{value} {label}</span>
@@ -621,10 +621,10 @@ function RecontactosCard({ items, open, onToggle }) {
   }
 
   const estrategiaLabel = (e) => {
-    if (e === 'mantener_asesor')      return { label: 'Asesor mantenido', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
-    if (e === 'liberar_inactivo')     return { label: 'Asesor inactivo · liberado', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
+    if (e === 'mantener_asesor') return { label: 'Asesor mantenido', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+    if (e === 'liberar_inactivo') return { label: 'Asesor inactivo · liberado', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
     if (e === 'liberar_sin_contacto') return { label: 'Sin contacto previo · liberado', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
-    if (e === 'sin_asesor_original')  return { label: 'Sin asesor previo', cls: 'bg-gray-50 text-gray-600 border-gray-200' }
+    if (e === 'sin_asesor_original') return { label: 'Sin asesor previo', cls: 'bg-gray-50 text-gray-600 border-gray-200' }
     return { label: e || '—', cls: 'bg-gray-50 text-gray-600 border-gray-200' }
   }
 
@@ -748,18 +748,18 @@ function RecontactosCard({ items, open, onToggle }) {
   )
 }
 
-const TIPOS_DEFAULT   = [
-  { nombre: 'llamada',    label: 'Llamada' },
-  { nombre: 'whatsapp',  label: 'WhatsApp' },
-  { nombre: 'email',     label: 'Email' },
-  { nombre: 'presencial',label: 'Presencial' },
-  { nombre: 'nota',      label: 'Nota interna' },
+const TIPOS_DEFAULT = [
+  { nombre: 'llamada', label: 'Llamada' },
+  { nombre: 'whatsapp', label: 'WhatsApp' },
+  { nombre: 'email', label: 'Email' },
+  { nombre: 'presencial', label: 'Presencial' },
+  { nombre: 'nota', label: 'Nota interna' },
 ]
 const RESULTADOS_DEFAULT = [
-  { nombre: '',              label: 'Seleccionar…' },
-  { nombre: 'contesto',      label: 'Contestó' },
-  { nombre: 'no_contesto',   label: 'No contestó' },
-  { nombre: 'buzon',         label: 'Buzón de voz' },
+  { nombre: '', label: 'Seleccionar…' },
+  { nombre: 'contesto', label: 'Contestó' },
+  { nombre: 'no_contesto', label: 'No contestó' },
+  { nombre: 'buzon', label: 'Buzón de voz' },
   { nombre: 'cita_agendada', label: 'Cita agendada' },
   { nombre: 'no_interesado', label: 'No interesado' },
   { nombre: 'volver_llamar', label: 'Volver a llamar' },
@@ -796,7 +796,7 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
 
         return { date: `${dMap.year}-${dMap.month}-${dMap.day}`, time: `${tMap.hour}:${tMap.minute}` }
       }
-    } catch {}
+    } catch { }
     const m = s.match(/(\d{4})-(\d{2})-(\d{2})/)
     return m ? { date: `${m[1]}-${m[2]}-${m[3]}`, time: '09:00' } : null
   }
@@ -819,14 +819,14 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
   const defaultTipoCita = contacto.tipo_cita || (tiposCita[0]?.nombre || 'Cita oficina Bustamante')
 
   const [form, setForm] = useState({
-    tipo_contacto:    contacto.tipo_contacto || 'llamada',
-    tipo_cita:        defaultTipoCita,
-    url_reunion:      contacto.url_reunion || '',
-    resultado:        contacto.resultado || '',
-    notas:            (contacto.notas && contacto.notas !== 'null') ? contacto.notas : '',
-    fecha_cita_date:  toDatePart(contacto.fecha_cita),
-    fecha_cita_time:  toTimePart(contacto.fecha_cita),
-    cita_estado_id:   initialEstadoId,
+    tipo_contacto: contacto.tipo_contacto || 'llamada',
+    tipo_cita: defaultTipoCita,
+    url_reunion: contacto.url_reunion || '',
+    resultado: contacto.resultado || '',
+    notas: (contacto.notas && contacto.notas !== 'null') ? contacto.notas : '',
+    fecha_cita_date: toDatePart(contacto.fecha_cita),
+    fecha_cita_time: toTimePart(contacto.fecha_cita),
+    cita_estado_id: initialEstadoId,
   })
   // V042 fix — sincronizar form cuando cambia el contacto (e.g., el padre
   // refetchea tras guardar) O cuando llega el catalogo citaEstados (que
@@ -838,15 +838,15 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
     // usuario mid-edit (e.g., poll refresh pasa nueva ref pero mismo valor).
     setForm(prev => ({
       ...prev,
-      tipo_contacto:    contacto.tipo_contacto || 'llamada',
-      tipo_cita:        contacto.tipo_cita || prev.tipo_cita || defaultTipoCita,
-      url_reunion:      contacto.url_reunion || prev.url_reunion || '',
-      resultado:        contacto.resultado || '',
-      notas:            (contacto.notas && contacto.notas !== 'null') ? contacto.notas : '',
-      fecha_cita_date:  toDatePart(contacto.fecha_cita),
-      fecha_cita_time:  toTimePart(contacto.fecha_cita),
+      tipo_contacto: contacto.tipo_contacto || 'llamada',
+      tipo_cita: contacto.tipo_cita || prev.tipo_cita || defaultTipoCita,
+      url_reunion: contacto.url_reunion || prev.url_reunion || '',
+      resultado: contacto.resultado || '',
+      notas: (contacto.notas && contacto.notas !== 'null') ? contacto.notas : '',
+      fecha_cita_date: toDatePart(contacto.fecha_cita),
+      fecha_cita_time: toTimePart(contacto.fecha_cita),
       // No pisar si el usuario ya cambio el valor en este render
-      cita_estado_id:   prev.cita_estado_id || estadoId,
+      cita_estado_id: prev.cita_estado_id || estadoId,
     }))
   }, [contacto.id, contacto.cita_estado_id, contacto.fecha_cita, contacto.tipo_cita, contacto.url_reunion, contacto.tipo_contacto, contacto.resultado, contacto.notas, citaEstados, defaultTipoCita])
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -866,6 +866,10 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
       setError('La URL de la reunión (Meet, Zoom, etc.) es obligatoria para citas virtuales.')
       return
     }
+    if ((isCitaProyecto || (isCita && form.solicitar_movilidad)) && (!form.movilidad_punto_recojo.trim() || !(form.movilidad_proyecto || leadProyecto || '').trim())) {
+      setError('Para Cita al proyecto debes completar Proyecto y Punto de recojo en el Control de Movilidad (Formato Lady).')
+      return
+    }
     const fecha_cita = isCita && form.fecha_cita_date
       ? `${form.fecha_cita_date}T${form.fecha_cita_time || '09:00'}:00`
       : null
@@ -877,8 +881,8 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
     // registrar el resultado de citas que ya pasaron.
     const originalDate = toDatePart(contacto.fecha_cita)
     const originalTime = toTimePart(contacto.fecha_cita)
-    const fechaCambio  = form.fecha_cita_date !== originalDate
-                      || form.fecha_cita_time !== originalTime
+    const fechaCambio = form.fecha_cita_date !== originalDate
+      || form.fecha_cita_time !== originalTime
     if (fecha_cita && fechaCambio) {
       const citaDate = new Date(fecha_cita)
       const now = new Date()
@@ -907,11 +911,11 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
       }
       const payload = {
         tipo_contacto: form.tipo_contacto,
-        tipo_cita:     isCita ? form.tipo_cita : null,
-        url_reunion:   isCita && isVirtual && form.url_reunion.trim() ? form.url_reunion.trim() : null,
-        resultado:     form.resultado || null,
-        notas:         form.notas || null,
-        fecha_cita:    fecha_cita,
+        tipo_cita: isCita ? form.tipo_cita : null,
+        url_reunion: isCita && isVirtual && form.url_reunion.trim() ? form.url_reunion.trim() : null,
+        resultado: form.resultado || null,
+        notas: form.notas || null,
+        fecha_cita: fecha_cita,
         cita_estado_id: citaEstadoIdToSend,
       }
       await api.patch(`/api/leads/${leadId}/contactos/${contacto.id}`, payload)
@@ -924,11 +928,11 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
         onOptimisticUpdate({
           id: contacto.id,
           tipo_contacto: form.tipo_contacto,
-          tipo_cita:     isCita ? form.tipo_cita : null,
-          url_reunion:   isCita && isVirtual && form.url_reunion.trim() ? form.url_reunion.trim() : null,
-          resultado:     form.resultado || null,
-          notas:         form.notas || null,
-          fecha_cita:    fecha_cita,
+          tipo_cita: isCita ? form.tipo_cita : null,
+          url_reunion: isCita && isVirtual && form.url_reunion.trim() ? form.url_reunion.trim() : null,
+          resultado: form.resultado || null,
+          notas: form.notas || null,
+          fecha_cita: fecha_cita,
           ...(ce ? {
             cita_estado_id: ce.id,
             cita_estado_codigo: ce.codigo,
@@ -1042,20 +1046,19 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
                     // Icono inferido del codigo del estado (paridad cross-row)
                     const code = (ce.codigo || ce.nombre || '').toLowerCase()
                     const Icon =
-                      code.includes('pendiente')    ? Clock :
-                      code.includes('completa')     ? CheckCircle :
-                      code.includes('reprogram')    ? RefreshCw :
-                      code.includes('cancel')       ? XCircle :
-                      code.includes('asisti')       ? AlertCircle :
-                      Calendar
+                      code.includes('pendiente') ? Clock :
+                        code.includes('completa') ? CheckCircle :
+                          code.includes('reprogram') ? RefreshCw :
+                            code.includes('cancel') ? XCircle :
+                              code.includes('asisti') ? AlertCircle :
+                                Calendar
                     return (
                       <button
                         type="button"
                         key={ce.id}
                         onClick={() => setForm(p => ({ ...p, cita_estado_id: ce.id }))}
-                        className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border-2 font-semibold transition-all ${
-                          active ? 'shadow-md scale-[1.03]' : 'hover:scale-[1.02]'
-                        }`}
+                        className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border-2 font-semibold transition-all ${active ? 'shadow-md scale-[1.03]' : 'hover:scale-[1.02]'
+                          }`}
                         style={active ? {
                           backgroundColor: ce.color_hex,
                           color: '#fff',
@@ -1135,8 +1138,8 @@ function suggestNextEstadoId(currentEstadoNombre, resultado, estadoCatalog) {
   if (r.includes('no interesa') || r.includes('rechaz')) return findId('No interesado')
   if (r.includes('compr') || r.includes('firm') || r.includes('ganad')) return findId('Ganado')
 
-  if (cur === 'nuevo')         return findId('Contactado')
-  if (cur === 'contactado')    {
+  if (cur === 'nuevo') return findId('Contactado')
+  if (cur === 'contactado') {
     if (r.includes('cita') || r.includes('calific') || r.includes('interesa')) return findId('Calificado')
   }
   if (cur === 'calificado') {
@@ -1210,13 +1213,17 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
   const primerTipo = defaultTipo
     || (Array.isArray(tipos) && tipos[0]?.nombre)
     || 'llamada';
-  const primerTipoCita = defaultTipoCita
-    || (Array.isArray(tiposCita) && tiposCita[0]?.nombre)
-    || 'Cita oficina Bustamante';
+  const TIPOS_CITA_OFICIALES = [
+    { nombre: 'En oficina', label: 'En oficina' },
+    { nombre: 'Domiciliaria', label: 'Domiciliaria' },
+    { nombre: 'Meet', label: 'Meet' },
+    { nombre: 'Cita al proyecto', label: 'Cita al proyecto' },
+  ]
+  const primerTipoCita = defaultTipoCita || 'En oficina'
 
   const [form, setForm] = useState({
     tipo_contacto: primerTipo,
-    tipo_cita: primerTipoCita,
+    tipo_cita: TIPOS_CITA_OFICIALES.some(t => t.nombre === primerTipoCita) ? primerTipoCita : 'En oficina',
     url_reunion: '',
     resultado: defaultResultado || '',
     notas: '',
@@ -1237,14 +1244,8 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
   const [error, setError] = useState(null)
   const [estadoTouched, setEstadoTouched] = useState(false)
 
-  // Sincronizar tipo_cita si llegan tiposCita async
-  useEffect(() => {
-    if (tiposCita.length > 0 && (!form.tipo_cita || !tiposCita.some(t => t.nombre === form.tipo_cita))) {
-      setForm(p => ({ ...p, tipo_cita: defaultTipoCita || tiposCita[0].nombre }))
-    }
-  }, [tiposCita, defaultTipoCita])
-
   const isCita = form.resultado?.toLowerCase().includes('cita')
+  const isCitaProyecto = isCita && (form.tipo_cita === 'Cita al proyecto' || (form.tipo_cita || '').toLowerCase().includes('proyecto'))
   const isVirtual = isCita && ((form.tipo_cita || '').toLowerCase().includes('virtual') || (form.tipo_cita || '').toLowerCase().includes('video') || (form.tipo_cita || '').toLowerCase().includes('meet') || (form.tipo_cita || '').toLowerCase().includes('zoom'))
 
   // Sugerencia recalculada segun el resultado seleccionado.
@@ -1282,6 +1283,10 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
       setError('La URL de la reunión (Meet, Zoom, etc.) es obligatoria para citas virtuales.')
       return
     }
+    if ((isCitaProyecto || (isCita && form.solicitar_movilidad)) && (!form.movilidad_punto_recojo.trim() || !(form.movilidad_proyecto || leadProyecto || '').trim())) {
+      setError('Para Cita al proyecto debes completar Proyecto y Punto de recojo en el Control de Movilidad (Formato Lady).')
+      return
+    }
 
     // Construir fecha_cita ISO
     let fecha_cita = null
@@ -1302,23 +1307,23 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
     const willChangeEstado = nuevoEstadoIdInt && nuevoEstadoIdInt !== currentEstadoId
 
     const payload = {
-      tipo_contacto:        form.tipo_contacto,
-      tipo_cita:            isCita ? form.tipo_cita : null,
-      url_reunion:          isCita && isVirtual && form.url_reunion.trim() ? form.url_reunion.trim() : null,
-      resultado:            form.resultado || null,
-      notas:                form.notas || null,
-      proxima_accion:       form.proxima_accion || null,
+      tipo_contacto: form.tipo_contacto,
+      tipo_cita: isCita ? form.tipo_cita : null,
+      url_reunion: isCita && isVirtual && form.url_reunion.trim() ? form.url_reunion.trim() : null,
+      resultado: form.resultado || null,
+      notas: form.notas || null,
+      proxima_accion: form.proxima_accion || null,
       fecha_proxima_accion: fecha_proxima_accion,
-      fecha_cita:           fecha_cita,
-      duracion_minutos:     form.duracion_minutos ? parseInt(form.duracion_minutos) : null,
-      nuevo_estado_id:      willChangeEstado ? nuevoEstadoIdInt : null,
+      fecha_cita: fecha_cita,
+      duracion_minutos: form.duracion_minutos ? parseInt(form.duracion_minutos) : null,
+      nuevo_estado_id: willChangeEstado ? nuevoEstadoIdInt : null,
     }
 
     setIsSubmitting(true)
     setError(null)
     try {
       const cRes = await api.post(`/api/agenda/contacto/${leadId}`, payload)
-      if (isCita && form.solicitar_movilidad && form.movilidad_punto_recojo.trim()) {
+      if (isCita && (isCitaProyecto || form.solicitar_movilidad) && form.movilidad_punto_recojo.trim()) {
         await api.post('/api/movilidad', {
           lead_id: Number(leadId),
           contacto_id: cRes.data?.id || null,
@@ -1329,7 +1334,7 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
           num_acompanantes: parseInt(form.movilidad_acompanantes || '0', 10),
           cliente_nombre: leadNombre || `Lead #${leadId}`,
           cliente_telefono: leadTelefono || null,
-        }).catch(() => {})
+        }).catch(() => { })
       }
       onSuccess()
     } catch (err) {
@@ -1385,23 +1390,19 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
                 <Label className="text-xs text-indigo-700 font-semibold">Tipo de cita <span className="text-red-500">*</span></Label>
                 <select
                   value={form.tipo_cita}
-                  onChange={set('tipo_cita')}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setForm(p => ({
+                      ...p,
+                      tipo_cita: v,
+                      solicitar_movilidad: v === 'Cita al proyecto' ? true : p.solicitar_movilidad,
+                    }))
+                  }}
                   className="w-full mt-1 text-sm border border-indigo-300 rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  {tiposCita.length > 0 ? (
-                    tiposCita.map(tc => (
-                      <option key={tc.id || tc.nombre} value={tc.nombre}>
-                        {tc.label || tc.nombre}
-                      </option>
-                    ))
-                  ) : (
-                    <>
-                      <option value="Cita oficina Bustamante">Cita oficina Bustamante</option>
-                      <option value="Cita oficina Umacollo">Cita oficina Umacollo</option>
-                      <option value="Cita exteriores">Cita exteriores</option>
-                      <option value="Cita virtual">Cita virtual</option>
-                    </>
-                  )}
+                  {TIPOS_CITA_OFICIALES.map(tc => (
+                    <option key={tc.nombre} value={tc.nombre}>{tc.label}</option>
+                  ))}
                 </select>
               </div>
 
@@ -1444,12 +1445,13 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
                 <label className="flex items-center gap-2 text-xs font-semibold text-indigo-800 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={Boolean(form.solicitar_movilidad)}
+                    checked={Boolean(isCitaProyecto || form.solicitar_movilidad)}
+                    disabled={isCitaProyecto}
                     onChange={e => setForm(p => ({ ...p, solicitar_movilidad: e.target.checked }))}
                   />
-                  Solicitar Movilidad para Visita a Proyecto (Formato Lady)
+                  Control de Movilidad para Visita a Proyecto (Formato Lady) {isCitaProyecto && <span className="text-red-500">* Obligatorio</span>}
                 </label>
-                {form.solicitar_movilidad && (
+                {(isCitaProyecto || form.solicitar_movilidad) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <Input
                       placeholder="Proyecto a visitar *"
@@ -1671,12 +1673,12 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
   // Si tampoco puede leer, el field se oculta entero (el value ya viene
   // enmascarado del backend, asi que no hay leak por defaults).
   const { user: _editUser } = useAuthStore()
-  const _canReadTelefono  = canReadField(_editUser, 'leads', 'telefono')
-  const _canEditTelefono  = canEditField(_editUser, 'leads', 'telefono')
-  const _canReadEmail     = canReadField(_editUser, 'leads', 'email')
-  const _canEditEmail     = canEditField(_editUser, 'leads', 'email')
-  const _canReadObs       = canReadField(_editUser, 'leads', 'observaciones')
-  const _canEditObs       = canEditField(_editUser, 'leads', 'observaciones')
+  const _canReadTelefono = canReadField(_editUser, 'leads', 'telefono')
+  const _canEditTelefono = canEditField(_editUser, 'leads', 'telefono')
+  const _canReadEmail = canReadField(_editUser, 'leads', 'email')
+  const _canEditEmail = canEditField(_editUser, 'leads', 'email')
+  const _canReadObs = canReadField(_editUser, 'leads', 'observaciones')
+  const _canEditObs = canEditField(_editUser, 'leads', 'observaciones')
   // V069.5 — Campaña UX world-class (patrón estándar de la industria):
   // En vez de mostrar el campaign_id raw de TikTok/Meta (ej. "1858117249047009"),
   // mostramos el nombre legible si existe ("palmeras 26"). Guardamos el ID
@@ -1686,39 +1688,39 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
   //   - Si lo cambio a texto distinto → se persiste el texto como nuevo
   //     campana (override intencional del usuario).
   const initialCampanaDisplay = lead.campana_nombre || lead.campana || ''
-  const _origCampanaRaw     = useRef(lead.campana || '')
+  const _origCampanaRaw = useRef(lead.campana || '')
   const _origCampanaDisplay = useRef(initialCampanaDisplay)
 
   const [form, setForm] = useState({
-    nombres:       lead.nombres || '',
-    apellidos:     lead.apellidos || '',
-    telefono:      lead.telefono || '',
-    email:         lead.email || '',
+    nombres: lead.nombres || '',
+    apellidos: lead.apellidos || '',
+    telefono: lead.telefono || '',
+    email: lead.email || '',
     // V041: tipo_documento ya viene persistido del backend. Si por algun
     // motivo viene vacio (datos legacy creados antes de V041), caemos al
     // inferDocumentType heuristico para que el selector arranque coherente.
     tipo_documento: lead.tipo_documento || inferDocumentType(lead.dni),
-    dni:           lead.dni || '',
-    campana:       initialCampanaDisplay,
+    dni: lead.dni || '',
+    campana: initialCampanaDisplay,
     observaciones: lead.observaciones || '',
     // V060.1: convertir a string para que el <select value=...> matchee
     // las <option value={String(s.id)}>. Sin esto, number vs string podia
     // dejar el dropdown sin seleccion visible aun teniendo estado_id valido.
-    estado_id:     lead.estado_id != null ? String(lead.estado_id) : '',
+    estado_id: lead.estado_id != null ? String(lead.estado_id) : '',
     // V095.11 — fuente_id editable. Antes solo se podia cambiar via PATCH
     // directo al backend; ahora la UI lo expone para admin/supervisor.
-    fuente_id:     lead.fuente_id != null ? String(lead.fuente_id) : '',
+    fuente_id: lead.fuente_id != null ? String(lead.fuente_id) : '',
     codigo_convenio: lead.codigo_convenio || '',
-    asesor_id:     lead.asesor_id || '',
-    ciudad:        lead.ciudad || '',
+    asesor_id: lead.asesor_id || '',
+    ciudad: lead.ciudad || '',
     // V067.4: trabajo expuesto en la UI (el backend siempre lo persistio,
     // pero solo se editaba via mobile/LeadFormScreen y merge dialog).
-    trabajo:       lead.trabajo || '',
-    calidad:       lead.calidad || '',
-    subestado_id:  lead.subestado_id != null ? String(lead.subestado_id) : '',
+    trabajo: lead.trabajo || '',
+    calidad: lead.calidad || '',
+    subestado_id: lead.subestado_id != null ? String(lead.subestado_id) : '',
     // V065: sede de destino. Cadena vacia = "sin sede" en el form, se
     // convierte a null al enviar (el backend acepta null para limpiar).
-    sede_id:       lead.sede_id || '',
+    sede_id: lead.sede_id || '',
     // V102: campos específicos por estado
     fecha_proxima_gestion: lead.fecha_proxima_gestion ? (() => {
       try {
@@ -1727,7 +1729,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
           const tzOffset = d.getTimezoneOffset() * 60000
           return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16)
         }
-      } catch {}
+      } catch { }
       return ''
     })() : '',
     accion_proxima_gestion: lead.accion_proxima_gestion || '',
@@ -1885,8 +1887,8 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
 
       const patchData = {
         ...form,
-        telefono:  normalizedPhone,
-        campana:   campanaToSend,
+        telefono: normalizedPhone,
+        campana: campanaToSend,
         estado_id: form.estado_id ? parseInt(form.estado_id) : undefined,
         subestado_id: form.subestado_id ? parseInt(form.subestado_id) : null,
         // V095.11 — fuente_id editable. Vacio = no enviar (no sobreescribir).
@@ -1895,7 +1897,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
         codigo_convenio: form.codigo_convenio ? form.codigo_convenio.trim() : null,
         asesor_id: form.asesor_id || null,
         // V065: sede vacia → null explicito para limpiar la sede del lead
-        sede_id:   form.sede_id || null,
+        sede_id: form.sede_id || null,
         // V102 / V111: Campos específicos
         fecha_proxima_gestion: (isSeg || isOpor) && form.fecha_proxima_gestion ? new Date(form.fecha_proxima_gestion).toISOString() : null,
         accion_proxima_gestion: isOpor && form.accion_proxima_gestion ? form.accion_proxima_gestion.trim() : null,
@@ -1958,11 +1960,10 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                   placeholder="987 654 321"
                   maxLength={9}
                   disabled={!_canEditTelefono}
-                  className={`flex-1 min-w-0 border rounded-r-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed ${
-                    fieldErrors.telefono ? 'border-red-400'
-                    : fieldWarnings.telefono ? 'border-amber-400'
-                    : 'border-gray-200'
-                  }`}
+                  className={`flex-1 min-w-0 border rounded-r-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed ${fieldErrors.telefono ? 'border-red-400'
+                      : fieldWarnings.telefono ? 'border-amber-400'
+                        : 'border-gray-200'
+                    }`}
                 />
               </div>
               {!_canEditTelefono && (
@@ -2103,10 +2104,10 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
           {_origCampanaRaw.current
             && _origCampanaDisplay.current
             && _origCampanaRaw.current !== _origCampanaDisplay.current && (
-            <p className="text-[10px] text-gray-400 mt-1 font-mono">
-              ID externo: {_origCampanaRaw.current}
-            </p>
-          )}
+              <p className="text-[10px] text-gray-400 mt-1 font-mono">
+                ID externo: {_origCampanaRaw.current}
+              </p>
+            )}
         </div>
 
         {/* V095.11 — Fuente editable. Solo admin + supervisor (canAssign).
@@ -2126,9 +2127,8 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
             <select
               value={form.fuente_id}
               onChange={e => setForm(p => ({ ...p, fuente_id: e.target.value }))}
-              className={`w-full mt-1 text-sm border rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-                fieldErrors.fuente_id ? 'border-red-400' : 'border-gray-200'
-              }`}
+              className={`w-full mt-1 text-sm border rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 ${fieldErrors.fuente_id ? 'border-red-400' : 'border-gray-200'
+                }`}
             >
               <option value="">— Seleccionar fuente —</option>
               {(fuentes || []).filter(f => f.activo !== false).map(f => (
@@ -2305,9 +2305,8 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
               <select
                 value={form.motivo_perdida}
                 onChange={e => setForm(p => ({ ...p, motivo_perdida: e.target.value }))}
-                className={`w-full text-sm border rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500 ${
-                  fieldErrors.motivo_perdida ? 'border-red-400' : 'border-gray-200'
-                }`}
+                className={`w-full text-sm border rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500 ${fieldErrors.motivo_perdida ? 'border-red-400' : 'border-gray-200'
+                  }`}
               >
                 <option value="">— Seleccionar motivo de pérdida —</option>
                 {MOTIVOS_PERDIDA_OPCIONES.map(m => (
@@ -2333,9 +2332,8 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                     onChange={e => setForm(p => ({ ...p, motivo_perdida_otro: e.target.value }))}
                     rows={2}
                     placeholder="Detalle el motivo específico…"
-                    className={`w-full mt-1 text-sm border rounded-md p-2 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500 resize-none ${
-                      fieldErrors.motivo_perdida_otro ? 'border-red-400' : 'border-gray-200'
-                    }`}
+                    className={`w-full mt-1 text-sm border rounded-md p-2 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500 resize-none ${fieldErrors.motivo_perdida_otro ? 'border-red-400' : 'border-gray-200'
+                      }`}
                   />
                   {fieldErrors.motivo_perdida_otro && (
                     <p className="text-xs text-red-500">{fieldErrors.motivo_perdida_otro}</p>
@@ -2364,11 +2362,10 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                 </Label>
                 <div className="grid grid-cols-2 gap-2 mt-1.5">
                   <label
-                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
-                      currentTipoCierre === 'Cierre autónomo'
+                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${currentTipoCierre === 'Cierre autónomo'
                         ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-2xs'
                         : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
@@ -2385,11 +2382,10 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                   </label>
 
                   <label
-                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
-                      currentTipoCierre === 'Con segunda voz'
+                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${currentTipoCierre === 'Con segunda voz'
                         ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-2xs'
                         : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
@@ -2430,9 +2426,8 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                           }
                           if (fieldErrors.segunda_voz) setFieldErrors(p => ({ ...p, segunda_voz: undefined }))
                         }}
-                        className={`w-full text-sm border rounded-md px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
-                          fieldErrors.segunda_voz ? 'border-red-400' : 'border-gray-200'
-                        }`}
+                        className={`w-full text-sm border rounded-md px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 ${fieldErrors.segunda_voz ? 'border-red-400' : 'border-gray-200'
+                          }`}
                       >
                         <option value="">— Seleccionar usuario / asesor —</option>
                         {asesores.map((u) => {
@@ -2560,7 +2555,8 @@ export default function LeadDetalle() {
   const { user } = useAuthStore()
   const { estados, fuentes, loadCatalogs } = useCrmStore()
   const role = user?.role || 'asesor'
-  const canEdit   = hasPermission(user, 'leads.edit')
+  useCopyProtection(role === 'asesor', 'lead_detalle')
+  const canEdit = hasPermission(user, 'leads.edit')
   const canAssign = role === 'admin' || role === 'supervisor' || hasPermission(user, 'asignacion.manage')
   const canCreateCita = hasPermission(user, 'agenda.edit')
   const canCreateContact = hasPermission(user, 'agenda.edit') || hasPermission(user, 'leads.edit')
@@ -2570,9 +2566,9 @@ export default function LeadDetalle() {
   const [historialCount, setHistorialCount] = useState(0)
   const [duplicateCandidates, setDuplicateCandidates] = useState([])
   const [showMergeModal, setShowMergeModal] = useState(false)
-  const [lead, setLead]           = useState(null)
+  const [lead, setLead] = useState(null)
   const [contactos, setContactos] = useState([])
-  const [llamadas, setLlamadas]   = useState([])
+  const [llamadas, setLlamadas] = useState([])
   const [llamadasTotal, setLlamadasTotal] = useState(0)
   const [asignaciones, setAsignaciones] = useState([])
   const [antecedentes, setAntecedentes] = useState([])
@@ -2583,7 +2579,7 @@ export default function LeadDetalle() {
   const [showAntecedentes, setShowAntecedentes] = useState(false)
   const [showRecontactos, setShowRecontactos] = useState(true)
   const [showOrigenMeta, setShowOrigenMeta] = useState(false)
-  const [asesores, setAsesores]   = useState([])
+  const [asesores, setAsesores] = useState([])
   // Grupos por equipo, alineados con Asignación y Leads.
   const [teamGroups, setTeamGroups] = useState([])
   // V065: catalogo de sedes activas — para el selector en edicion
@@ -2591,10 +2587,10 @@ export default function LeadDetalle() {
   useEffect(() => {
     api.get('/api/sedes/lookup?only_active=true')
       .then(res => setSedes(res.data || []))
-      .catch(() => {})
+      .catch(() => { })
   }, [])
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError]         = useState(null)
+  const [error, setError] = useState(null)
   const [isEditing, setIsEditing] = useState(false)
   const [showNuevoContacto, setShowNuevoContacto] = useState(false)
   // V096.1 — Defaults para pre-llenar el form. Se setea desde el boton
@@ -2602,14 +2598,14 @@ export default function LeadDetalle() {
   // o null cuando se abre normal desde "Registrar".
   const [nuevoContactoDefaults, setNuevoContactoDefaults] = useState(null)
   const [deletingContactoId, setDeletingContactoId] = useState(null)
-  const [editingContactoId, setEditingContactoId]   = useState(null)
-  const [editingLlamadaId,  setEditingLlamadaId]    = useState(null)
+  const [editingContactoId, setEditingContactoId] = useState(null)
+  const [editingLlamadaId, setEditingLlamadaId] = useState(null)
   const [confirmDialog, setConfirmDialog] = useState({ open: false, type: null, id: null })
   // V070.81 — confirmacion para derivar lead a un asesor antecedente.
   // {asesorId, asesorNombre} o null.
   const [confirmDerivar, setConfirmDerivar] = useState(null)
-  const [tiposContacto, setTiposContacto]     = useState(TIPOS_DEFAULT)
-  const [tiposCita, setTiposCita]             = useState([])
+  const [tiposContacto, setTiposContacto] = useState(TIPOS_DEFAULT)
+  const [tiposCita, setTiposCita] = useState([])
   const [resultadosContacto, setResultadosContacto] = useState(RESULTADOS_DEFAULT)
   // V042: catalogo de estados de cita (Pendiente, Completada, ...)
   const [citaEstados, setCitaEstados] = useState([])
@@ -2696,7 +2692,7 @@ export default function LeadDetalle() {
     if (role === 'asesor') {
       api.get('/api/settings/contact-permissions')
         .then(res => setContactPerms(res.data))
-        .catch(() => {})
+        .catch(() => { })
     }
   }, [role])
 
@@ -2704,10 +2700,10 @@ export default function LeadDetalle() {
   useEffect(() => {
     api.get('/api/calidad')
       .then(res => { if (Array.isArray(res.data)) setCalidadCatalog(res.data) })
-      .catch(() => {})
+      .catch(() => { })
     api.get('/api/subestados')
       .then(res => { if (Array.isArray(res.data)) setSubestados(res.data) })
-      .catch(() => {})
+      .catch(() => { })
   }, [])
 
   useEffect(() => {
@@ -2755,8 +2751,8 @@ export default function LeadDetalle() {
         const asignacionScope = user?.permissions?.['asignacion.scope'] || (role === 'admin' ? 'global' : 'equipo')
         const allowedUserIds = user?.permissions?.['asignacion.allowed_users'] || []
         const { groups } = buildTeamGroups({
-          users:         usersRes.data || [],
-          equipos:       equiposRes.data || [],
+          users: usersRes.data || [],
+          equipos: equiposRes.data || [],
           role,
           currentUserId: user?.user_id,
           asignacionScope,
@@ -2765,7 +2761,7 @@ export default function LeadDetalle() {
         setTeamGroups(groups)
         setAsesores(flattenGroups(groups))
       })
-      .catch(() => {})
+      .catch(() => { })
   }, [canAssign, role, user?.user_id, user?.permissions])
 
   // Normaliza telefono a formato wa.me: solo digitos, con codigo de pais.
@@ -2941,7 +2937,7 @@ export default function LeadDetalle() {
       // Obtener conteo de historial de cambios para el badge
       api.get(`/api/leads/${id}/historial-cambios?limit=1`).then(res => {
         setHistorialCount(res.data?.total || 0)
-      }).catch(() => {})
+      }).catch(() => { })
 
       const metaItems = origenMetaRes.data?.interactions || []
       setOrigenMeta(metaItems)
@@ -3101,12 +3097,12 @@ export default function LeadDetalle() {
               const label = dias < 1
                 ? 'hoy'
                 : dias < 2
-                ? 'ayer'
-                : dias < 30
-                ? `hace ${Math.floor(dias)} días`
-                : dias < 365
-                ? `hace ${Math.floor(dias / 30)} ${Math.floor(dias / 30) === 1 ? 'mes' : 'meses'}`
-                : `hace ${Math.floor(dias / 365)} ${Math.floor(dias / 365) === 1 ? 'año' : 'años'}`
+                  ? 'ayer'
+                  : dias < 30
+                    ? `hace ${Math.floor(dias)} días`
+                    : dias < 365
+                      ? `hace ${Math.floor(dias / 30)} ${Math.floor(dias / 30) === 1 ? 'mes' : 'meses'}`
+                      : `hace ${Math.floor(dias / 365)} ${Math.floor(dias / 365) === 1 ? 'año' : 'años'}`
               const fechaIso = new Date(ms).toLocaleDateString('es-PE', {
                 day: '2-digit', month: '2-digit', year: 'numeric',
               })
@@ -3161,8 +3157,8 @@ export default function LeadDetalle() {
             title={
               waConfigured === false
                 ? (user?.role === 'admin'
-                    ? 'WhatsApp no esta conectado. Ve a Integraciones para configurar tu WABA.'
-                    : 'WhatsApp no esta conectado. Pide al admin que configure la WABA en Integraciones.')
+                  ? 'WhatsApp no esta conectado. Ve a Integraciones para configurar tu WABA.'
+                  : 'WhatsApp no esta conectado. Pide al admin que configure la WABA en Integraciones.')
                 : 'Contactar por WhatsApp'
             }
           >
@@ -3229,23 +3225,21 @@ export default function LeadDetalle() {
             Fusionar lead {duplicateCandidates.length > 1 ? `(${duplicateCandidates.length})` : ''}
           </Button>
         )}
-              {!isEditing && (
+        {!isEditing && (
           <Button
             variant={activeTab === 'historial' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setActiveTab(activeTab === 'historial' ? 'detalle' : 'historial')}
-            className={`gap-1.5 transition-all ${
-              activeTab === 'historial'
+            className={`gap-1.5 transition-all ${activeTab === 'historial'
                 ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs'
                 : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
-            }`}
+              }`}
             title="Ver historial de cambios del lead"
           >
             <History size={13} /> Historial
             {historialCount > 0 && (
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold leading-none ${
-                activeTab === 'historial' ? 'bg-indigo-800 text-white' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
-              }`}>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold leading-none ${activeTab === 'historial' ? 'bg-indigo-800 text-white' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
+                }`}>
                 {historialCount}
               </span>
             )}
@@ -3258,22 +3252,20 @@ export default function LeadDetalle() {
         <button
           type="button"
           onClick={() => setActiveTab('detalle')}
-          className={`inline-flex items-center gap-2 pb-2.5 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
-            activeTab === 'detalle'
+          className={`inline-flex items-center gap-2 pb-2.5 text-sm font-semibold border-b-2 transition-all cursor-pointer ${activeTab === 'detalle'
               ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
               : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
+            }`}
         >
           <User size={15} /> Ficha del Lead
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('historial')}
-          className={`inline-flex items-center gap-2 pb-2.5 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
-            activeTab === 'historial'
+          className={`inline-flex items-center gap-2 pb-2.5 text-sm font-semibold border-b-2 transition-all cursor-pointer ${activeTab === 'historial'
               ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
               : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
+            }`}
         >
           <History size={15} /> Historial de Cambios
           {historialCount > 0 && (
@@ -3289,899 +3281,898 @@ export default function LeadDetalle() {
       ) : (
         <>
 
-      {/* V127: Aviso dentro del lead fusionado informando que la información viene de dos leads fusionados */}
-      {lead?.is_merged && lead?.merges?.length > 0 && (
-        <MergedLeadBanner
-          merges={lead.merges}
-          currentPhone={lead.telefono}
-          onViewHistory={() => setActiveTab('historial')}
-        />
-      )}
+          {/* V127: Aviso dentro del lead fusionado informando que la información viene de dos leads fusionados */}
+          {lead?.is_merged && lead?.merges?.length > 0 && (
+            <MergedLeadBanner
+              merges={lead.merges}
+              currentPhone={lead.telefono}
+              onViewHistory={() => setActiveTab('historial')}
+            />
+          )}
 
-      {/* V127: Aviso si este lead fue absorbido en otro lead */}
-      {lead?.merged_into && (
-        <div className="mb-5 p-3.5 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl flex items-center justify-between gap-3 shadow-2xs">
-          <div className="flex items-center gap-2.5">
-            <GitMerge size={16} className="text-purple-600 shrink-0" />
-            <p className="text-xs text-purple-900 dark:text-purple-200">
-              Este lead fue absorbido en el <strong>Lead #{lead.merged_into}</strong> mediante una fusión de datos duplicados.
-            </p>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            className="text-xs border-purple-300 text-purple-800 hover:bg-purple-100"
-            onClick={() => navigate(`/leads/${lead.merged_into}`)}
-          >
-            Ver lead principal →
-          </Button>
-        </div>
-      )}
-
-      {/* V127: Alerta inline de leads duplicados detectados con el mismo teléfono (solo admins) */}
-      {user?.role === 'admin' && !lead?.is_merged && !lead?.merged_into && duplicateCandidates.length > 0 && !isEditing && (
-        <div className="mb-5 p-3.5 bg-gradient-to-r from-purple-50 via-indigo-50/50 to-purple-50/30 dark:from-purple-950/40 dark:via-indigo-950/30 dark:to-purple-950/20 border border-purple-200 dark:border-purple-800/60 rounded-xl flex items-center justify-between gap-4 shadow-2xs">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300 flex items-center justify-center shrink-0">
-              <GitMerge size={16} />
+          {/* V127: Aviso si este lead fue absorbido en otro lead */}
+          {lead?.merged_into && (
+            <div className="mb-5 p-3.5 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl flex items-center justify-between gap-3 shadow-2xs">
+              <div className="flex items-center gap-2.5">
+                <GitMerge size={16} className="text-purple-600 shrink-0" />
+                <p className="text-xs text-purple-900 dark:text-purple-200">
+                  Este lead fue absorbido en el <strong>Lead #{lead.merged_into}</strong> mediante una fusión de datos duplicados.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-xs border-purple-300 text-purple-800 hover:bg-purple-100"
+                onClick={() => navigate(`/leads/${lead.merged_into}`)}
+              >
+                Ver lead principal →
+              </Button>
             </div>
-            <div>
-              <h4 className="text-xs font-bold text-purple-950 dark:text-purple-100 flex items-center gap-2">
-                Se detectó {duplicateCandidates.length === 1 ? 'otro lead' : `${duplicateCandidates.length} otros leads`} con el mismo número de teléfono
-                <span className="font-mono text-[11px] font-semibold text-purple-800 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/70 px-2 py-0.5 rounded">
-                  {lead?.telefono}
-                </span>
-              </h4>
-              <p className="text-[11px] text-purple-800 dark:text-purple-300 mt-0.5">
-                Puedes fusionar los registros para unificar información, historial de contactos y definir cuál de los dos dueños tendrá autoridad.
-              </p>
-            </div>
-          </div>
-          <Button
-            size="sm"
-            onClick={() => setShowMergeModal(true)}
-            className="shrink-0 h-8 text-xs bg-purple-600 hover:bg-purple-700 text-white gap-1.5 shadow-2xs font-semibold"
-          >
-            <GitMerge size={13} /> Fusionar datos
-          </Button>
-        </div>
-      )}
+          )}
 
-      {/* Recalco: Aviso de Ficha Técnica pendiente */}
-      {(() => {
-        const fichaStats = getFichaTecnicaStats(lead?.ficha_tecnica)
-        if (!fichaStats.isComplete) {
-          return (
-            <div className="mb-5 p-3.5 bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl flex items-center justify-between gap-4 shadow-2xs">
+          {/* V127: Alerta inline de leads duplicados detectados con el mismo teléfono (solo admins) */}
+          {user?.role === 'admin' && !lead?.is_merged && !lead?.merged_into && duplicateCandidates.length > 0 && !isEditing && (
+            <div className="mb-5 p-3.5 bg-gradient-to-r from-purple-50 via-indigo-50/50 to-purple-50/30 dark:from-purple-950/40 dark:via-indigo-950/30 dark:to-purple-950/20 border border-purple-200 dark:border-purple-800/60 rounded-xl flex items-center justify-between gap-4 shadow-2xs">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <ClipboardList size={16} />
+                <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300 flex items-center justify-center shrink-0">
+                  <GitMerge size={16} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-amber-900 dark:text-amber-100 flex items-center gap-2">
-                    Ficha técnica pendiente por rellenar
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 border border-amber-300">
-                      {fichaStats.completedCount}/{fichaStats.total} completadas
+                  <h4 className="text-xs font-bold text-purple-950 dark:text-purple-100 flex items-center gap-2">
+                    Se detectó {duplicateCandidates.length === 1 ? 'otro lead' : `${duplicateCandidates.length} otros leads`} con el mismo número de teléfono
+                    <span className="font-mono text-[11px] font-semibold text-purple-800 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/70 px-2 py-0.5 rounded">
+                      {lead?.telefono}
                     </span>
                   </h4>
-                  <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
-                    {fichaStats.completedCount === 0
-                      ? 'Este lead aún no cuenta con respuestas en su cuestionario de descubrimiento comercial.'
-                      : `Aún faltan ${fichaStats.total - fichaStats.completedCount} preguntas clave por responder en la ficha técnica.`}
-                    {' '}El asesor encargado debe completarla para el correcto seguimiento y personalización de la venta.
+                  <p className="text-[11px] text-purple-800 dark:text-purple-300 mt-0.5">
+                    Puedes fusionar los registros para unificar información, historial de contactos y definir cuál de los dos dueños tendrá autoridad.
                   </p>
                 </div>
               </div>
               <Button
-                variant="outline"
                 size="sm"
-                onClick={() => {
-                  document.getElementById('card-ficha-tecnica')?.scrollIntoView({ behavior: 'smooth' })
-                }}
-                className="shrink-0 h-8 text-xs bg-white dark:bg-slate-900 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100"
+                onClick={() => setShowMergeModal(true)}
+                className="shrink-0 h-8 text-xs bg-purple-600 hover:bg-purple-700 text-white gap-1.5 shadow-2xs font-semibold"
               >
-                Completar ficha técnica
+                <GitMerge size={13} /> Fusionar datos
               </Button>
             </div>
-          )
-        }
-        return null
-      })()}
+          )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Panel izquierdo: datos del lead */}
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-                <User size={15} /> Datos del Lead
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              {isEditing ? (
-                <EditLeadForm
-                  lead={lead}
-                  estados={estados}
-                  subestados={subestados}
-                  asesores={asesores}
-                  teamGroups={teamGroups}
-                  canAssign={canAssign}
-                  calidadCatalog={calidadCatalog}
-                  sedes={sedes}
-                  fuentes={fuentes}
-                  onSave={async () => { await fetchLead(); setIsEditing(false) }}
-                  onCancel={() => setIsEditing(false)}
-                />
-              ) : (
-                <div className="space-y-4">
-                  {/* 📇 Contacto — siempre expandido. Datos para llamar/escribir
-                      al cliente. Es lo que más se mira al abrir un lead. */}
-                  <DetailSection title="Contacto" icon={<User size={12} className="text-gray-500" />} defaultOpen>
-                    <DetailRow label="Teléfono" value={lead.telefono} mono />
-                    <DetailRow label="Email" value={lead.email} />
-                    <DetailRow
-                      label={(() => {
-                        const t = lead.tipo_documento || inferDocumentType(lead.dni)
-                        return t === 'DNI' ? 'DNI' : t === 'CE' ? 'Carnet Extr.' : 'Pasaporte'
-                      })()}
-                      value={lead.dni}
-                      mono
+          {/* Recalco: Aviso de Ficha Técnica pendiente */}
+          {(() => {
+            const fichaStats = getFichaTecnicaStats(lead?.ficha_tecnica)
+            if (!fichaStats.isComplete) {
+              return (
+                <div className="mb-5 p-3.5 bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl flex items-center justify-between gap-4 shadow-2xs">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                      <ClipboardList size={16} />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-amber-900 dark:text-amber-100 flex items-center gap-2">
+                        Ficha técnica pendiente por rellenar
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 border border-amber-300">
+                          {fichaStats.completedCount}/{fichaStats.total} completadas
+                        </span>
+                      </h4>
+                      <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
+                        {fichaStats.completedCount === 0
+                          ? 'Este lead aún no cuenta con respuestas en su cuestionario de descubrimiento comercial.'
+                          : `Aún faltan ${fichaStats.total - fichaStats.completedCount} preguntas clave por responder en la ficha técnica.`}
+                        {' '}El asesor encargado debe completarla para el correcto seguimiento y personalización de la venta.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      document.getElementById('card-ficha-tecnica')?.scrollIntoView({ behavior: 'smooth' })
+                    }}
+                    className="shrink-0 h-8 text-xs bg-white dark:bg-slate-900 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100"
+                  >
+                    Completar ficha técnica
+                  </Button>
+                </div>
+              )
+            }
+            return null
+          })()}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Panel izquierdo: datos del lead */}
+            <div className="space-y-4">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                    <User size={15} /> Datos del Lead
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pt-0">
+                  {isEditing ? (
+                    <EditLeadForm
+                      lead={lead}
+                      estados={estados}
+                      subestados={subestados}
+                      asesores={asesores}
+                      teamGroups={teamGroups}
+                      canAssign={canAssign}
+                      calidadCatalog={calidadCatalog}
+                      sedes={sedes}
+                      fuentes={fuentes}
+                      onSave={async () => { await fetchLead(); setIsEditing(false) }}
+                      onCancel={() => setIsEditing(false)}
                     />
-                    <DetailRow label="Ciudad" value={lead.ciudad} />
-                    {/* V067.4: Trabajo / cargo del lead. Util para personalizar
+                  ) : (
+                    <div className="space-y-4">
+                      {/* 📇 Contacto — siempre expandido. Datos para llamar/escribir
+                      al cliente. Es lo que más se mira al abrir un lead. */}
+                      <DetailSection title="Contacto" icon={<User size={12} className="text-gray-500" />} defaultOpen>
+                        <DetailRow label="Teléfono" value={lead.telefono} mono />
+                        <DetailRow label="Email" value={lead.email} />
+                        <DetailRow
+                          label={(() => {
+                            const t = lead.tipo_documento || inferDocumentType(lead.dni)
+                            return t === 'DNI' ? 'DNI' : t === 'CE' ? 'Carnet Extr.' : 'Pasaporte'
+                          })()}
+                          value={lead.dni}
+                          mono
+                        />
+                        <DetailRow label="Ciudad" value={lead.ciudad} />
+                        {/* V067.4: Trabajo / cargo del lead. Util para personalizar
                         la conversacion. Antes solo visible en mobile y merge. */}
-                    <DetailRow label="Trabajo" value={lead.trabajo} />
-                    {/* V065: Sede de destino del lead. Movida desde
+                        <DetailRow label="Trabajo" value={lead.trabajo} />
+                        {/* V065: Sede de destino del lead. Movida desde
                         "Tracking de campaña" a "Contacto" porque es info
                         operativa (donde sera atendido el cliente), no de
                         marketing/atribucion. Single-sede no la ve. */}
-                    {sedes.length > 0 && (
-                      <DetailRow
-                        label="Sede"
-                        value={lead.sede_id ? (lead.sede_nombre || lead.sede_codigo) : null}
-                        render={v => {
-                          if (!v) {
-                            return (
-                              <span className="text-gray-400 inline-flex items-center gap-1 text-xs">
-                                — <span className="text-[10px] text-gray-300">(sin asignar)</span>
-                              </span>
-                            )
-                          }
-                          const color = lead.sede_color || '#6366f1'
-                          return (
-                            <span
-                              className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded border"
-                              style={{
-                                backgroundColor: color + '14',
-                                color: color,
-                                borderColor: color + '40',
-                              }}
-                            >
-                              <MapPin size={10} /> {v}
-                            </span>
-                          )
-                        }}
-                      />
-                    )}
-                  </DetailSection>
+                        {sedes.length > 0 && (
+                          <DetailRow
+                            label="Sede"
+                            value={lead.sede_id ? (lead.sede_nombre || lead.sede_codigo) : null}
+                            render={v => {
+                              if (!v) {
+                                return (
+                                  <span className="text-gray-400 inline-flex items-center gap-1 text-xs">
+                                    — <span className="text-[10px] text-gray-300">(sin asignar)</span>
+                                  </span>
+                                )
+                              }
+                              const color = lead.sede_color || '#6366f1'
+                              return (
+                                <span
+                                  className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded border"
+                                  style={{
+                                    backgroundColor: color + '14',
+                                    color: color,
+                                    borderColor: color + '40',
+                                  }}
+                                >
+                                  <MapPin size={10} /> {v}
+                                </span>
+                              )
+                            }}
+                          />
+                        )}
+                      </DetailSection>
 
-                  {/* 💼 Comercial — info de venta. V060: convencion unificada
+                      {/* 💼 Comercial — info de venta. V060: convencion unificada
                       en Campaña (engloba proyecto) y Fuente (engloba estrategia). */}
-                  <DetailSection title="Comercial" icon={<Tag size={12} className="text-gray-500" />} defaultOpen>
-                    <DetailRow
-                      label={
-                        <span className="inline-flex items-center gap-1 cursor-help"
-                          title="Campaña incluye el proyecto/desarrollo inmobiliario. Ej: 'ILLARY D9 10% inicial' o 'Test Mayo 2026'."
-                        >
-                          Campaña <span className="text-gray-300 text-[9px]">ⓘ</span>
-                        </span>
-                      }
-                      value={lead.campana_nombre || lead.campana}
-                      render={v => {
-                        // V069.3 — Si el nombre legible existe Y el campana raw
-                        // es distinto (ej. campana=ID numerico, campana_nombre=
-                        // "palmeras 26"), mostramos el nombre arriba y el ID
-                        // pequeñito debajo (paridad con la columna en la lista).
-                        if (!v) return <span className="text-gray-400">—</span>
-                        const showId = lead.campana_nombre &&
-                                       lead.campana &&
-                                       lead.campana_nombre !== lead.campana
-                        return (
-                          <div className="flex flex-col">
-                            <span className="text-gray-800 dark:text-slate-100">{v}</span>
-                            {showId && (
-                              <span className="font-mono text-[10px] text-gray-400 dark:text-slate-500 mt-0.5">
-                                {lead.campana}
-                              </span>
-                            )}
-                          </div>
-                        )
-                      }}
-                    />
-                    <DetailRow
-                      label={
-                        <span className="inline-flex items-center gap-1 cursor-help"
-                          title="Fuente incluye el canal/estrategia de origen. Ej: Activación, Referido, Volanteo, Facebook, Instagram."
-                        >
-                          Fuente <span className="text-gray-300 dark:text-slate-500 text-[9px]">ⓘ</span>
-                        </span>
-                      }
-                      value={fuente?.nombre}
-                    />
-                    <DetailRow
-                      label="Calidad"
-                      value={lead.calidad}
-                      render={v => <CalidadBadge value={v} catalog={calidadCatalog} />}
-                    />
-                    {lead.subestado_nombre && (
-                      <DetailRow label="Subestado" value={lead.subestado_nombre} />
-                    )}
-                    {lead.fecha_proxima_gestion && (
-                      <DetailRow
-                        label="Próx. gestión"
-                        value={lead.fecha_proxima_gestion}
-                        render={v => (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-blue-50 text-blue-700 border border-blue-200 w-fit">
-                              <Calendar size={11} /> {formatDateTime(v)}
-                            </span>
-                            {lead.accion_proxima_gestion && (
-                              <span className="text-xs text-purple-700 dark:text-purple-300 font-medium pl-0.5 mt-0.5">
-                                ↳ Acción: {lead.accion_proxima_gestion}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      />
-                    )}
-                    {lead.motivo_perdida && (
-                      <DetailRow
-                        label="Motivo pérdida"
-                        value={lead.motivo_perdida}
-                        render={v => (
-                          <div className="flex flex-col">
-                            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-rose-50 text-rose-700 border border-rose-200 w-fit">
-                              <AlertCircle size={11} /> {v}
-                            </span>
-                            {lead.motivo_perdida_otro && (
-                              <span className="text-[11px] text-gray-500 dark:text-slate-400 mt-1 italic pl-1">
-                                &quot;{lead.motivo_perdida_otro}&quot;
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      />
-                    )}
-                  </DetailSection>
-
-                  {/* Venta / Cierre — visible si tiene datos o está en estado de cierre/venta */}
-                  {(lead.tipo_cierre || isEstadoMatricula(lead.estado_nombre)) && (
-                    <DetailSection title="Venta / Cierre" icon={<UserCheck size={12} className="text-gray-500" />} defaultOpen>
-                      <DetailRow
-                        label="Tipo de cierre"
-                        value={lead.tipo_cierre}
-                        render={v => v ? (
-                          <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium border ${
-                            v === 'Cierre autónomo'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                          }`}>
-                            <UserCheck size={11} /> {v}
-                          </span>
-                        ) : <span className="text-gray-400">—</span>}
-                      />
-                      {lead.tipo_cierre === 'Con segunda voz' && (
+                      <DetailSection title="Comercial" icon={<Tag size={12} className="text-gray-500" />} defaultOpen>
                         <DetailRow
-                          label="Segunda voz"
-                          value={lead.segunda_voz}
-                          render={v => v ? (
-                            <span className="text-gray-800 dark:text-slate-100 font-medium text-xs bg-gray-50 dark:bg-slate-800/80 px-2 py-1 rounded border border-gray-200 dark:border-slate-700 inline-block">
-                              {v}
+                          label={
+                            <span className="inline-flex items-center gap-1 cursor-help"
+                              title="Campaña incluye el proyecto/desarrollo inmobiliario. Ej: 'ILLARY D9 10% inicial' o 'Test Mayo 2026'."
+                            >
+                              Campaña <span className="text-gray-300 text-[9px]">ⓘ</span>
                             </span>
-                          ) : <span className="text-gray-400">—</span>}
+                          }
+                          value={lead.campana_nombre || lead.campana}
+                          render={v => {
+                            // V069.3 — Si el nombre legible existe Y el campana raw
+                            // es distinto (ej. campana=ID numerico, campana_nombre=
+                            // "palmeras 26"), mostramos el nombre arriba y el ID
+                            // pequeñito debajo (paridad con la columna en la lista).
+                            if (!v) return <span className="text-gray-400">—</span>
+                            const showId = lead.campana_nombre &&
+                              lead.campana &&
+                              lead.campana_nombre !== lead.campana
+                            return (
+                              <div className="flex flex-col">
+                                <span className="text-gray-800 dark:text-slate-100">{v}</span>
+                                {showId && (
+                                  <span className="font-mono text-[10px] text-gray-400 dark:text-slate-500 mt-0.5">
+                                    {lead.campana}
+                                  </span>
+                                )}
+                              </div>
+                            )
+                          }}
                         />
-                      )}
-                    </DetailSection>
-                  )}
+                        <DetailRow
+                          label={
+                            <span className="inline-flex items-center gap-1 cursor-help"
+                              title="Fuente incluye el canal/estrategia de origen. Ej: Activación, Referido, Volanteo, Facebook, Instagram."
+                            >
+                              Fuente <span className="text-gray-300 dark:text-slate-500 text-[9px]">ⓘ</span>
+                            </span>
+                          }
+                          value={fuente?.nombre}
+                        />
+                        <DetailRow
+                          label="Calidad"
+                          value={lead.calidad}
+                          render={v => <CalidadBadge value={v} catalog={calidadCatalog} />}
+                        />
+                        {lead.subestado_nombre && (
+                          <DetailRow label="Subestado" value={lead.subestado_nombre} />
+                        )}
+                        {lead.fecha_proxima_gestion && (
+                          <DetailRow
+                            label="Próx. gestión"
+                            value={lead.fecha_proxima_gestion}
+                            render={v => (
+                              <div className="flex flex-col gap-0.5">
+                                <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-blue-50 text-blue-700 border border-blue-200 w-fit">
+                                  <Calendar size={11} /> {formatDateTime(v)}
+                                </span>
+                                {lead.accion_proxima_gestion && (
+                                  <span className="text-xs text-purple-700 dark:text-purple-300 font-medium pl-0.5 mt-0.5">
+                                    ↳ Acción: {lead.accion_proxima_gestion}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          />
+                        )}
+                        {lead.motivo_perdida && (
+                          <DetailRow
+                            label="Motivo pérdida"
+                            value={lead.motivo_perdida}
+                            render={v => (
+                              <div className="flex flex-col">
+                                <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-rose-50 text-rose-700 border border-rose-200 w-fit">
+                                  <AlertCircle size={11} /> {v}
+                                </span>
+                                {lead.motivo_perdida_otro && (
+                                  <span className="text-[11px] text-gray-500 dark:text-slate-400 mt-1 italic pl-1">
+                                    &quot;{lead.motivo_perdida_otro}&quot;
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          />
+                        )}
+                      </DetailSection>
 
-                  {/* 📊 Tracking de marketing — colapsado por default. Util
+                      {/* Venta / Cierre — visible si tiene datos o está en estado de cierre/venta */}
+                      {(lead.tipo_cierre || isEstadoMatricula(lead.estado_nombre)) && (
+                        <DetailSection title="Venta / Cierre" icon={<UserCheck size={12} className="text-gray-500" />} defaultOpen>
+                          <DetailRow
+                            label="Tipo de cierre"
+                            value={lead.tipo_cierre}
+                            render={v => v ? (
+                              <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium border ${v === 'Cierre autónomo'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                }`}>
+                                <UserCheck size={11} /> {v}
+                              </span>
+                            ) : <span className="text-gray-400">—</span>}
+                          />
+                          {lead.tipo_cierre === 'Con segunda voz' && (
+                            <DetailRow
+                              label="Segunda voz"
+                              value={lead.segunda_voz}
+                              render={v => v ? (
+                                <span className="text-gray-800 dark:text-slate-100 font-medium text-xs bg-gray-50 dark:bg-slate-800/80 px-2 py-1 rounded border border-gray-200 dark:border-slate-700 inline-block">
+                                  {v}
+                                </span>
+                              ) : <span className="text-gray-400">—</span>}
+                            />
+                          )}
+                        </DetailSection>
+                      )}
+
+                      {/* 📊 Tracking de marketing — colapsado por default. Util
                       para reportes/atribución, no para llamar al cliente. */}
-                  <DetailSection title="Tracking de campaña" icon={<FileText size={12} className="text-gray-500" />}>
-                    {/* V069.4 — Formulario (form_id de Meta/TikTok) con nombre
+                      <DetailSection title="Tracking de campaña" icon={<FileText size={12} className="text-gray-500" />}>
+                        {/* V069.4 — Formulario (form_id de Meta/TikTok) con nombre
                         resuelto via meta_catalog_cache. Paridad con campana
                         del bloque Comercial. */}
-                    <DetailRow
-                      label="Formulario"
-                      value={lead.form_nombre || lead.fuente_form_id}
-                      render={v => {
-                        if (!v) return <span className="text-gray-400">—</span>
-                        const showId = lead.form_nombre &&
-                                       lead.fuente_form_id &&
-                                       lead.form_nombre !== lead.fuente_form_id
-                        return (
-                          <div className="flex flex-col">
-                            <span className="text-gray-800 dark:text-slate-100">{v}</span>
-                            {showId && (
-                              <span className="font-mono text-[10px] text-gray-400 dark:text-slate-500 mt-0.5">
-                                {lead.fuente_form_id}
-                              </span>
-                            )}
-                          </div>
-                        )
-                      }}
-                    />
-                    <DetailRow label="Conjunto (Ad Set)" value={lead.conjunto} />
-                    <DetailRow label="Anuncio (Ad)" value={lead.anuncio} />
-                    <DetailRow
-                      label="Proveedor"
-                      value={lead.proveedor_nombre}
-                      render={v => v
-                        ? <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">{v}</span>
-                        : <span className="text-gray-400">—</span>}
-                    />
-                    {/* V062: trazabilidad post-unlink. El proveedor activo
+                        <DetailRow
+                          label="Formulario"
+                          value={lead.form_nombre || lead.fuente_form_id}
+                          render={v => {
+                            if (!v) return <span className="text-gray-400">—</span>
+                            const showId = lead.form_nombre &&
+                              lead.fuente_form_id &&
+                              lead.form_nombre !== lead.fuente_form_id
+                            return (
+                              <div className="flex flex-col">
+                                <span className="text-gray-800 dark:text-slate-100">{v}</span>
+                                {showId && (
+                                  <span className="font-mono text-[10px] text-gray-400 dark:text-slate-500 mt-0.5">
+                                    {lead.fuente_form_id}
+                                  </span>
+                                )}
+                              </div>
+                            )
+                          }}
+                        />
+                        <DetailRow label="Conjunto (Ad Set)" value={lead.conjunto} />
+                        <DetailRow label="Anuncio (Ad)" value={lead.anuncio} />
+                        <DetailRow
+                          label="Proveedor"
+                          value={lead.proveedor_nombre}
+                          render={v => v
+                            ? <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">{v}</span>
+                            : <span className="text-gray-400">—</span>}
+                        />
+                        {/* V062: trazabilidad post-unlink. El proveedor activo
                         puede haber desaparecido (admin lo desvinculo o borro)
                         pero el slug+nombre original quedaron snapshoteados.
                         Solo se muestra cuando hay valor legacy y el activo
                         ya no esta. */}
-                    {!lead.proveedor_nombre && lead.api_client_legacy_nombre && (
-                      <DetailRow
-                        label="Proveedor original"
-                        value={lead.api_client_legacy_nombre}
-                        render={v => (
-                          <span
-                            className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200"
-                            title="Proveedor desvinculado — snapshot preservado para trazabilidad"
-                          >
-                            <Archive size={10} /> {v}
-                          </span>
+                        {!lead.proveedor_nombre && lead.api_client_legacy_nombre && (
+                          <DetailRow
+                            label="Proveedor original"
+                            value={lead.api_client_legacy_nombre}
+                            render={v => (
+                              <span
+                                className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200"
+                                title="Proveedor desvinculado — snapshot preservado para trazabilidad"
+                              >
+                                <Archive size={10} /> {v}
+                              </span>
+                            )}
+                          />
                         )}
-                      />
-                    )}
-                    {lead.referido_por && (
-                      <DetailRow label="Referido por" value={lead.referido_por} />
-                    )}
-                    {lead.codigo_convenio && (
-                      <DetailRow label="Código de convenio" value={lead.codigo_convenio} />
-                    )}
-                  </DetailSection>
+                        {lead.referido_por && (
+                          <DetailRow label="Referido por" value={lead.referido_por} />
+                        )}
+                        {lead.codigo_convenio && (
+                          <DetailRow label="Código de convenio" value={lead.codigo_convenio} />
+                        )}
+                      </DetailSection>
 
-                  {/* V060: Datos legacy — solo aparece si el lead tiene valor en
+                      {/* V060: Datos legacy — solo aparece si el lead tiene valor en
                       las columnas viejas proyecto o estrategia. Read-only.
                       Default cerrado para no distraer (la mayoría de leads
                       modernos no tendrán datos aquí). */}
-                  {(lead.proyecto || lead.estrategia) && (
-                    <DetailSection
-                      title="Datos legacy"
-                      icon={<Archive size={12} className="text-gray-400" />}
-                    >
-                      <p className="text-[10px] text-gray-400 mb-2 italic">
-                        Estos campos ya no se usan en leads nuevos. Se preservan para
-                        consulta histórica. La convención actual es Campaña + Fuente.
-                      </p>
-                      {lead.proyecto && (
-                        <DetailRow label="Proyecto" value={lead.proyecto} />
+                      {(lead.proyecto || lead.estrategia) && (
+                        <DetailSection
+                          title="Datos legacy"
+                          icon={<Archive size={12} className="text-gray-400" />}
+                        >
+                          <p className="text-[10px] text-gray-400 mb-2 italic">
+                            Estos campos ya no se usan en leads nuevos. Se preservan para
+                            consulta histórica. La convención actual es Campaña + Fuente.
+                          </p>
+                          {lead.proyecto && (
+                            <DetailRow label="Proyecto" value={lead.proyecto} />
+                          )}
+                          {lead.estrategia && (
+                            <DetailRow label="Estrategia" value={lead.estrategia} />
+                          )}
+                        </DetailSection>
                       )}
-                      {lead.estrategia && (
-                        <DetailRow label="Estrategia" value={lead.estrategia} />
+
+                      {/* 📝 Notas — observaciones del asesor */}
+                      {lead.observaciones && (
+                        <DetailSection title="Observaciones" icon={<FileText size={12} className="text-gray-500" />} defaultOpen>
+                          <div className="text-sm text-gray-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                            {lead.observaciones}
+                          </div>
+                        </DetailSection>
                       )}
-                    </DetailSection>
+                      {lead.resumen_ia && (
+                        <DetailSection
+                          title="Resumen previo de IA"
+                          icon={<span className="text-xs">🤖</span>}
+                          defaultOpen
+                        >
+                          <div className="bg-violet-50/60 dark:bg-violet-950/30 border border-violet-100 dark:border-violet-900/60 rounded-md p-3 text-sm text-gray-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+                            {lead.resumen_ia}
+                          </div>
+                        </DetailSection>
+                      )}
+                      {lead.datos_extra && Object.keys(lead.datos_extra).length > 0 && (
+                        <DetailSection
+                          title="Datos adicionales"
+                          icon={<FileText size={12} className="text-gray-500" />}
+                        >
+                          <pre className="bg-gray-50 dark:bg-slate-900/80 border border-gray-100 dark:border-slate-800 rounded-md p-3 text-xs text-gray-600 dark:text-slate-300 font-mono overflow-x-auto whitespace-pre">
+                            {JSON.stringify(lead.datos_extra, null, 2)}
+                          </pre>
+                        </DetailSection>
+                      )}
+                    </div>
                   )}
+                </CardContent>
+              </Card>
 
-                  {/* 📝 Notas — observaciones del asesor */}
-                  {lead.observaciones && (
-                    <DetailSection title="Observaciones" icon={<FileText size={12} className="text-gray-500" />} defaultOpen>
-                      <div className="text-sm text-gray-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
-                        {lead.observaciones}
-                      </div>
-                    </DetailSection>
-                  )}
-                  {lead.resumen_ia && (
-                    <DetailSection
-                      title="Resumen previo de IA"
-                      icon={<span className="text-xs">🤖</span>}
-                      defaultOpen
-                    >
-                      <div className="bg-violet-50/60 dark:bg-violet-950/30 border border-violet-100 dark:border-violet-900/60 rounded-md p-3 text-sm text-gray-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
-                        {lead.resumen_ia}
-                      </div>
-                    </DetailSection>
-                  )}
-                  {lead.datos_extra && Object.keys(lead.datos_extra).length > 0 && (
-                    <DetailSection
-                      title="Datos adicionales"
-                      icon={<FileText size={12} className="text-gray-500" />}
-                    >
-                      <pre className="bg-gray-50 dark:bg-slate-900/80 border border-gray-100 dark:border-slate-800 rounded-md p-3 text-xs text-gray-600 dark:text-slate-300 font-mono overflow-x-auto whitespace-pre">
-                        {JSON.stringify(lead.datos_extra, null, 2)}
-                      </pre>
-                    </DetailSection>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+              {/* Ficha técnica del lead */}
+              <FichaTecnicaCard
+                lead={lead}
+                canEdit={canEdit}
+                isParentEditing={isEditing}
+                onSaveSuccess={fetchLead}
+              />
 
-          {/* Ficha técnica del lead */}
-          <FichaTecnicaCard
-            lead={lead}
-            canEdit={canEdit}
-            isParentEditing={isEditing}
-            onSaveSuccess={fetchLead}
-          />
+              {/* Checklist Documental Separación/Legal y Cotizador */}
+              <ExpedienteLegalCard lead={lead} onRefresh={fetchLead} />
 
-          {/* Checklist Documental Separación/Legal y Cotizador */}
-          <ExpedienteLegalCard lead={lead} onRefresh={fetchLead} />
-
-          {/* Propiedades custom — valores capturados por mapeos patrón estándar.
+              {/* Propiedades custom — valores capturados por mapeos patrón estándar.
               Solo se muestra si hay al menos una propiedad. */}
-          {propiedades.length > 0 && (
-            <Card className="border-violet-100 bg-violet-50/20">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold text-violet-900 flex items-center gap-2">
-                  <Sparkles size={15} /> Propiedades Custom
-                  <span className="ml-auto text-[11px] font-normal text-violet-700/70">
-                    {propiedades.length}
-                  </span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <dl className="space-y-2.5">
-                  {propiedades.map(p => (
-                    <div key={p.property_key} className="flex gap-3">
-                      <dt
-                        className="text-xs font-medium text-violet-900/80 w-32 shrink-0 pt-0.5"
-                        title={p.property_key}
-                      >
-                        {p.display_name || p.property_key}
-                      </dt>
-                      <dd className="text-sm text-gray-800 flex-1 break-words">
-                        {p.property_value || <span className="text-gray-400">—</span>}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* V058: Origen Meta — Facebook Lead ID + ad/adset/campaign hierarchy */}
-          <OrigenMetaCard
-            items={origenMeta}
-            open={showOrigenMeta}
-            onToggle={() => setShowOrigenMeta(o => !o)}
-          />
-
-          {/* Antecedentes — matches en crm_legacy.leads_historico. Solo si hay. */}
-          <AntecedentesHistorial
-            items={antecedentes}
-            summary={antecedentesSummary}
-            open={showAntecedentes}
-            onToggle={() => setShowAntecedentes(o => !o)}
-            canDerive={canAssign}
-            currentAsesorId={lead?.asesor_id || null}
-            onDerive={handleDerivarAntecedente}
-            derivingId={derivingAsesorId}
-          />
-
-          {/* V048: Re-engagement — el cliente volvio a interesarse via otra fuente */}
-          <RecontactosCard
-            items={recontactos}
-            open={showRecontactos}
-            onToggle={() => setShowRecontactos(o => !o)}
-          />
-
-          {/* Historial de asignaciones (auditoría) — solo aparece si hay registros */}
-          <AsignacionesHistorial items={asignaciones} />
-        </div>
-
-        {/* Panel derecho: timeline de contactos */}
-        <div className="space-y-4" id="historial-contactos-anchor">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-              <Clock size={15} /> Historial de Contactos ({contactos.filter(c => !['cambio_estado', 'cambio_fuente', 'sistema', 'reasignacion'].includes(c.tipo_contacto)).length + llamadasTotal})
-            </h2>
-            {!showNuevoContacto && canCreateContact && (
-              <Button
-                size="sm"
-                onClick={() => { setNuevoContactoDefaults(null); setShowNuevoContacto(true) }}
-                className="gap-1.5"
-              >
-                <Plus size={13} /> Registrar
-              </Button>
-            )}
-          </div>
-
-          {showNuevoContacto && (
-            <NuevoContactoForm
-              leadId={id}
-              leadNombre={`${lead.nombres || ''} ${lead.apellidos || ''}`.trim()}
-              leadTelefono={lead.telefono || ''}
-              leadProyecto={lead.ficha_tecnica?.proyecto_interes || lead.proyecto || ''}
-              tipos={tiposContacto}
-              tiposCita={tiposCita}
-              resultados={resultadosContacto}
-              estados={estados}
-              currentEstadoId={lead.estado_id}
-              currentEstadoNombre={lead.estado_nombre}
-              // V096.1 — defaults para pre-llenar cuando el user hizo click
-              // en "Agendar cita" del header del lead.
-              defaultTipo={nuevoContactoDefaults?.defaultTipo}
-              defaultTipoCita={nuevoContactoDefaults?.defaultTipoCita}
-              defaultResultado={nuevoContactoDefaults?.defaultResultado}
-              onSuccess={async () => {
-                await fetchLead()
-                setShowNuevoContacto(false)
-                setNuevoContactoDefaults(null)
-              }}
-              onCancel={() => {
-                setShowNuevoContacto(false)
-                setNuevoContactoDefaults(null)
-              }}
-            />
-          )}
-
-          {/* Timeline — contactos manuales + llamadas sync mezclados por fecha (DESC) */}
-          {(() => {
-            // Merge unico de ambas fuentes, ordenado por fecha descendente
-            const timeline = [
-              ...llamadas.map(ll => ({ _kind: 'llamada',  _date: ll.fecha_llamada, data: ll })),
-              ...contactos.map(c  => ({ _kind: 'contacto', _date: c.created_at,     data: c  })),
-            ].sort((a, b) => new Date(b._date) - new Date(a._date))
-            return (
-          <div className="space-y-3">
-            {contactos.length === 0 && llamadas.length === 0 && !showNuevoContacto && (
-              <div className="text-center py-8">
-                <MessageSquare size={28} className="text-gray-300 mx-auto mb-2" />
-                <p className="text-sm text-gray-400">Sin contactos registrados aún.</p>
-              </div>
-            )}
-            {timeline.map((entry) => {
-              if (entry._kind === 'llamada') {
-                const ll = entry.data
-                const tipoColor = { saliente: 'text-green-600', entrante: 'text-blue-600', perdida: 'text-red-500' }
-                const tipoBg    = { saliente: 'bg-green-50',    entrante: 'bg-blue-50',    perdida: 'bg-red-50' }
-                const durStr = ll.duracion_segundos > 0
-                  ? `${Math.floor(ll.duracion_segundos / 60)}m ${ll.duracion_segundos % 60}s`
-                  : 'Sin respuesta'
-                const isEditing = editingLlamadaId === ll.id
-                return (
-                  <div key={`ll-${ll.id}`} className="flex gap-3">
-                    <div className={`w-8 h-8 rounded-full ${tipoBg[ll.tipo] || 'bg-gray-50'} flex items-center justify-center shrink-0`}>
-                      <Phone size={14} className={tipoColor[ll.tipo] || 'text-gray-400'} />
-                    </div>
-                    <div className="flex-1 bg-white border border-gray-100 rounded-lg p-3 shadow-sm">
-                      <div className="flex items-center justify-between gap-2 mb-0.5">
-                        <span className="text-xs font-semibold text-gray-700">
-                          Llamada {ll.tipo || ''}
-                          <span className="ml-1.5 font-normal text-gray-400">— {durStr}</span>
-                        </span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span className="text-xs text-gray-400">{formatDateTime(ll.fecha_llamada)}</span>
-                          {canEdit && !isEditing && (
-                            <button
-                              onClick={() => setEditingLlamadaId(ll.id)}
-                              className="p-1 rounded hover:bg-indigo-50 text-gray-300 hover:text-indigo-500 transition-colors"
-                              title="Agregar/editar notas"
-                            >
-                              <Edit2 size={12} />
-                            </button>
-                          )}
-                          {((canAssign && !user?.role_id) || (user?.role_id && hasPermission(user, 'leads.delete'))) && !isEditing && (
-                            <button
-                              onClick={() => handleDeleteLlamada(ll.id)}
-                              className="p-1 rounded hover:bg-red-50 text-gray-300 hover:text-red-400 transition-colors"
-                              title="Eliminar llamada"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          )}
+              {propiedades.length > 0 && (
+                <Card className="border-violet-100 bg-violet-50/20">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-semibold text-violet-900 flex items-center gap-2">
+                      <Sparkles size={15} /> Propiedades Custom
+                      <span className="ml-auto text-[11px] font-normal text-violet-700/70">
+                        {propiedades.length}
+                      </span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-0">
+                    <dl className="space-y-2.5">
+                      {propiedades.map(p => (
+                        <div key={p.property_key} className="flex gap-3">
+                          <dt
+                            className="text-xs font-medium text-violet-900/80 w-32 shrink-0 pt-0.5"
+                            title={p.property_key}
+                          >
+                            {p.display_name || p.property_key}
+                          </dt>
+                          <dd className="text-sm text-gray-800 flex-1 break-words">
+                            {p.property_value || <span className="text-gray-400">—</span>}
+                          </dd>
                         </div>
+                      ))}
+                    </dl>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* V058: Origen Meta — Facebook Lead ID + ad/adset/campaign hierarchy */}
+              <OrigenMetaCard
+                items={origenMeta}
+                open={showOrigenMeta}
+                onToggle={() => setShowOrigenMeta(o => !o)}
+              />
+
+              {/* Antecedentes — matches en crm_legacy.leads_historico. Solo si hay. */}
+              <AntecedentesHistorial
+                items={antecedentes}
+                summary={antecedentesSummary}
+                open={showAntecedentes}
+                onToggle={() => setShowAntecedentes(o => !o)}
+                canDerive={canAssign}
+                currentAsesorId={lead?.asesor_id || null}
+                onDerive={handleDerivarAntecedente}
+                derivingId={derivingAsesorId}
+              />
+
+              {/* V048: Re-engagement — el cliente volvio a interesarse via otra fuente */}
+              <RecontactosCard
+                items={recontactos}
+                open={showRecontactos}
+                onToggle={() => setShowRecontactos(o => !o)}
+              />
+
+              {/* Historial de asignaciones (auditoría) — solo aparece si hay registros */}
+              <AsignacionesHistorial items={asignaciones} />
+            </div>
+
+            {/* Panel derecho: timeline de contactos */}
+            <div className="space-y-4" id="historial-contactos-anchor">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                  <Clock size={15} /> Historial de Contactos ({contactos.filter(c => !['cambio_estado', 'cambio_fuente', 'sistema', 'reasignacion'].includes(c.tipo_contacto)).length + llamadasTotal})
+                </h2>
+                {!showNuevoContacto && canCreateContact && (
+                  <Button
+                    size="sm"
+                    onClick={() => { setNuevoContactoDefaults(null); setShowNuevoContacto(true) }}
+                    className="gap-1.5"
+                  >
+                    <Plus size={13} /> Registrar
+                  </Button>
+                )}
+              </div>
+
+              {showNuevoContacto && (
+                <NuevoContactoForm
+                  leadId={id}
+                  leadNombre={`${lead.nombres || ''} ${lead.apellidos || ''}`.trim()}
+                  leadTelefono={lead.telefono || ''}
+                  leadProyecto={lead.ficha_tecnica?.proyecto_interes || lead.proyecto || ''}
+                  tipos={tiposContacto}
+                  tiposCita={tiposCita}
+                  resultados={resultadosContacto}
+                  estados={estados}
+                  currentEstadoId={lead.estado_id}
+                  currentEstadoNombre={lead.estado_nombre}
+                  // V096.1 — defaults para pre-llenar cuando el user hizo click
+                  // en "Agendar cita" del header del lead.
+                  defaultTipo={nuevoContactoDefaults?.defaultTipo}
+                  defaultTipoCita={nuevoContactoDefaults?.defaultTipoCita}
+                  defaultResultado={nuevoContactoDefaults?.defaultResultado}
+                  onSuccess={async () => {
+                    await fetchLead()
+                    setShowNuevoContacto(false)
+                    setNuevoContactoDefaults(null)
+                  }}
+                  onCancel={() => {
+                    setShowNuevoContacto(false)
+                    setNuevoContactoDefaults(null)
+                  }}
+                />
+              )}
+
+              {/* Timeline — contactos manuales + llamadas sync mezclados por fecha (DESC) */}
+              {(() => {
+                // Merge unico de ambas fuentes, ordenado por fecha descendente
+                const timeline = [
+                  ...llamadas.map(ll => ({ _kind: 'llamada', _date: ll.fecha_llamada, data: ll })),
+                  ...contactos.map(c => ({ _kind: 'contacto', _date: c.created_at, data: c })),
+                ].sort((a, b) => new Date(b._date) - new Date(a._date))
+                return (
+                  <div className="space-y-3">
+                    {contactos.length === 0 && llamadas.length === 0 && !showNuevoContacto && (
+                      <div className="text-center py-8">
+                        <MessageSquare size={28} className="text-gray-300 mx-auto mb-2" />
+                        <p className="text-sm text-gray-400">Sin contactos registrados aún.</p>
                       </div>
-                      <p className="text-sm text-gray-600 font-mono">{ll.telefono}</p>
-                      {ll.asesor_nombre && (
-                        <p className="text-xs text-gray-400 mt-0.5">{ll.asesor_nombre} · App Android</p>
-                      )}
-                      {/* V051: notas + resultado editables */}
-                      {isEditing ? (
-                        <LlamadaEditForm
-                          llamada={ll}
-                          resultados={resultadosContacto}
-                          onCancel={() => setEditingLlamadaId(null)}
-                          onSaved={async (changes) => {
-                            try {
-                              await api.patch(`/api/llamadas/${ll.id}`, changes)
-                              setLlamadas(prev => prev.map(x => x.id === ll.id ? { ...x, ...changes, edited_at: new Date().toISOString() } : x))
-                            } catch (err) {
-                              alert(err.response?.data?.detail || 'Error al guardar')
-                            } finally {
-                              setEditingLlamadaId(null)
-                            }
-                          }}
-                        />
-                      ) : (
-                        (ll.notas || ll.resultado) && (
-                          <div className="mt-2 pt-2 border-t border-gray-100 space-y-1">
-                            {ll.resultado && (
-                              <p className="text-[11px] text-gray-500">
-                                <span className="font-semibold">Resultado:</span> {ll.resultado}
-                              </p>
-                            )}
-                            {ll.notas && (
-                              <p className="text-[11px] text-gray-700 whitespace-pre-wrap">{ll.notas}</p>
-                            )}
+                    )}
+                    {timeline.map((entry) => {
+                      if (entry._kind === 'llamada') {
+                        const ll = entry.data
+                        const tipoColor = { saliente: 'text-green-600', entrante: 'text-blue-600', perdida: 'text-red-500' }
+                        const tipoBg = { saliente: 'bg-green-50', entrante: 'bg-blue-50', perdida: 'bg-red-50' }
+                        const durStr = ll.duracion_segundos > 0
+                          ? `${Math.floor(ll.duracion_segundos / 60)}m ${ll.duracion_segundos % 60}s`
+                          : 'Sin respuesta'
+                        const isEditing = editingLlamadaId === ll.id
+                        return (
+                          <div key={`ll-${ll.id}`} className="flex gap-3">
+                            <div className={`w-8 h-8 rounded-full ${tipoBg[ll.tipo] || 'bg-gray-50'} flex items-center justify-center shrink-0`}>
+                              <Phone size={14} className={tipoColor[ll.tipo] || 'text-gray-400'} />
+                            </div>
+                            <div className="flex-1 bg-white border border-gray-100 rounded-lg p-3 shadow-sm">
+                              <div className="flex items-center justify-between gap-2 mb-0.5">
+                                <span className="text-xs font-semibold text-gray-700">
+                                  Llamada {ll.tipo || ''}
+                                  <span className="ml-1.5 font-normal text-gray-400">— {durStr}</span>
+                                </span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <span className="text-xs text-gray-400">{formatDateTime(ll.fecha_llamada)}</span>
+                                  {canEdit && !isEditing && (
+                                    <button
+                                      onClick={() => setEditingLlamadaId(ll.id)}
+                                      className="p-1 rounded hover:bg-indigo-50 text-gray-300 hover:text-indigo-500 transition-colors"
+                                      title="Agregar/editar notas"
+                                    >
+                                      <Edit2 size={12} />
+                                    </button>
+                                  )}
+                                  {((canAssign && !user?.role_id) || (user?.role_id && hasPermission(user, 'leads.delete'))) && !isEditing && (
+                                    <button
+                                      onClick={() => handleDeleteLlamada(ll.id)}
+                                      className="p-1 rounded hover:bg-red-50 text-gray-300 hover:text-red-400 transition-colors"
+                                      title="Eliminar llamada"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              <p className="text-sm text-gray-600 font-mono">{ll.telefono}</p>
+                              {ll.asesor_nombre && (
+                                <p className="text-xs text-gray-400 mt-0.5">{ll.asesor_nombre} · App Android</p>
+                              )}
+                              {/* V051: notas + resultado editables */}
+                              {isEditing ? (
+                                <LlamadaEditForm
+                                  llamada={ll}
+                                  resultados={resultadosContacto}
+                                  onCancel={() => setEditingLlamadaId(null)}
+                                  onSaved={async (changes) => {
+                                    try {
+                                      await api.patch(`/api/llamadas/${ll.id}`, changes)
+                                      setLlamadas(prev => prev.map(x => x.id === ll.id ? { ...x, ...changes, edited_at: new Date().toISOString() } : x))
+                                    } catch (err) {
+                                      alert(err.response?.data?.detail || 'Error al guardar')
+                                    } finally {
+                                      setEditingLlamadaId(null)
+                                    }
+                                  }}
+                                />
+                              ) : (
+                                (ll.notas || ll.resultado) && (
+                                  <div className="mt-2 pt-2 border-t border-gray-100 space-y-1">
+                                    {ll.resultado && (
+                                      <p className="text-[11px] text-gray-500">
+                                        <span className="font-semibold">Resultado:</span> {ll.resultado}
+                                      </p>
+                                    )}
+                                    {ll.notas && (
+                                      <p className="text-[11px] text-gray-700 whitespace-pre-wrap">{ll.notas}</p>
+                                    )}
+                                  </div>
+                                )
+                              )}
+                            </div>
                           </div>
                         )
-                      )}
-                    </div>
-                  </div>
-                )
-              }
-              // entry._kind === 'contacto'
-              const contacto = entry.data
-              // Cambios de estado: renderizado compacto tipo sistema / auditoría
-              if (contacto.tipo_contacto === 'cambio_estado') {
-                const isAuto = Boolean(contacto.notas && (contacto.notas.toLowerCase().includes('automátic') || contacto.notas.toLowerCase().includes('automatic') || contacto.notas.toLowerCase().includes('sistema')))
-                const isAdminSpecial = Boolean(contacto.notas && (contacto.notas.includes('Gestión por Administración') || contacto.notas.includes('Caso especial') || contacto.notas.includes('apagado el cambio')))
-                const isReactivado = Boolean(contacto.notas && contacto.notas.includes('reactivado el cambio'))
+                      }
+                      // entry._kind === 'contacto'
+                      const contacto = entry.data
+                      // Cambios de estado: renderizado compacto tipo sistema / auditoría
+                      if (contacto.tipo_contacto === 'cambio_estado') {
+                        const isAuto = Boolean(contacto.notas && (contacto.notas.toLowerCase().includes('automátic') || contacto.notas.toLowerCase().includes('automatic') || contacto.notas.toLowerCase().includes('sistema')))
+                        const isAdminSpecial = Boolean(contacto.notas && (contacto.notas.includes('Gestión por Administración') || contacto.notas.includes('Caso especial') || contacto.notas.includes('apagado el cambio')))
+                        const isReactivado = Boolean(contacto.notas && contacto.notas.includes('reactivado el cambio'))
 
-                const badgeBg = isAdminSpecial ? 'bg-amber-100 text-amber-900 border-amber-300'
-                  : isReactivado ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                  : isAuto ? 'bg-purple-100 text-purple-700 border-purple-200'
-                  : 'bg-gray-100 text-gray-700 border-gray-200'
+                        const badgeBg = isAdminSpecial ? 'bg-amber-100 text-amber-900 border-amber-300'
+                          : isReactivado ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : isAuto ? 'bg-purple-100 text-purple-700 border-purple-200'
+                              : 'bg-gray-100 text-gray-700 border-gray-200'
 
-                const badgeLabel = isAdminSpecial ? '🛡️ Caso Especial Admin'
-                  : isReactivado ? '🔄 Auto Reactivado'
-                  : isAuto ? '🤖 Automatización'
-                  : '🏷️ Manual'
+                        const badgeLabel = isAdminSpecial ? '🛡️ Caso Especial Admin'
+                          : isReactivado ? '🔄 Auto Reactivado'
+                            : isAuto ? '🤖 Automatización'
+                              : '🏷️ Manual'
 
-                const cardBg = isAdminSpecial ? 'bg-amber-50/70 border-amber-200'
-                  : isReactivado ? 'bg-emerald-50/60 border-emerald-200'
-                  : isAuto ? 'bg-purple-50/50 border-purple-100'
-                  : 'bg-amber-50/60 border-amber-100'
+                        const cardBg = isAdminSpecial ? 'bg-amber-50/70 border-amber-200'
+                          : isReactivado ? 'bg-emerald-50/60 border-emerald-200'
+                            : isAuto ? 'bg-purple-50/50 border-purple-100'
+                              : 'bg-amber-50/60 border-amber-100'
 
-                const iconBg = isAdminSpecial ? 'bg-amber-100'
-                  : isReactivado ? 'bg-emerald-100'
-                  : isAuto ? 'bg-purple-50'
-                  : 'bg-amber-50'
+                        const iconBg = isAdminSpecial ? 'bg-amber-100'
+                          : isReactivado ? 'bg-emerald-100'
+                            : isAuto ? 'bg-purple-50'
+                              : 'bg-amber-50'
 
-                return (
-                  <div key={contacto.id} className="flex gap-3 items-center">
-                    <div className={`w-8 h-8 rounded-full ${iconBg} flex items-center justify-center shrink-0`}>
-                      {isAdminSpecial ? (
-                        <Shield size={14} className="text-amber-700" />
-                      ) : isReactivado ? (
-                        <RefreshCw size={14} className="text-emerald-700" />
-                      ) : isAuto ? (
-                        <Bot size={14} className="text-purple-600" />
-                      ) : (
-                        <Tag size={14} className="text-amber-500" />
-                      )}
-                    </div>
-                    <div className={`flex-1 ${cardBg} border rounded-lg px-3 py-2 flex items-center justify-between gap-3`}>
-                      <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        <span className={`text-xs font-medium ${isAdminSpecial ? 'text-amber-950 font-semibold' : isReactivado ? 'text-emerald-950 font-semibold' : isAuto ? 'text-purple-900' : 'text-amber-700'}`}>
-                          {contacto.notas}
-                        </span>
-                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded border ${badgeBg}`}>
-                          {badgeLabel}
-                        </span>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <span className="text-xs text-gray-400 block">{formatDateTime(contacto.created_at)}</span>
-                        {contacto.asesor_nombre ? (
-                          <span className="text-xs text-gray-500 font-medium">por {contacto.asesor_nombre}</span>
-                        ) : isAuto ? (
-                          <span className="text-[11px] text-purple-600 font-medium">Sistema</span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                )
-              }
-
-              // Eventos del sistema, reasignaciones y cambios de fuente: renderizado compacto de auditoría
-              if (['sistema', 'reasignacion', 'cambio_fuente'].includes(contacto.tipo_contacto)) {
-                const isReasig = contacto.tipo_contacto === 'reasignacion'
-                const isFuente = contacto.tipo_contacto === 'cambio_fuente'
-                return (
-                  <div key={contacto.id} className="flex gap-3 items-center">
-                    <div className={`w-8 h-8 rounded-full ${isReasig ? 'bg-blue-50' : isFuente ? 'bg-amber-50' : 'bg-purple-50'} flex items-center justify-center shrink-0`}>
-                      {isReasig ? <RefreshCw size={14} className="text-blue-600" /> : isFuente ? <Tag size={14} className="text-amber-500" /> : <Bot size={14} className="text-purple-600" />}
-                    </div>
-                    <div className={`flex-1 ${isReasig ? 'bg-blue-50/50 border-blue-100' : isFuente ? 'bg-amber-50/60 border-amber-100' : 'bg-purple-50/50 border-purple-100'} border rounded-lg px-3 py-2 flex items-center justify-between gap-3`}>
-                      <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        <span className={`text-xs font-medium ${isReasig ? 'text-blue-900' : isFuente ? 'text-amber-700' : 'text-purple-900'}`}>
-                          {contacto.notas || contacto.resultado || 'Movimiento del sistema'}
-                        </span>
-                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded ${isReasig ? 'bg-blue-100 text-blue-700 border border-blue-200' : isFuente ? 'bg-amber-100 text-amber-700 border border-amber-200' : 'bg-purple-100 text-purple-700 border border-purple-200'}`}>
-                          {isReasig ? '🔄 Reasignación' : isFuente ? '🏷️ Fuente' : '⚡ Sistema'}
-                        </span>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <span className="text-xs text-gray-400 block">{formatDateTime(contacto.created_at)}</span>
-                        {contacto.asesor_nombre ? (
-                          <span className="text-xs text-gray-400">por {contacto.asesor_nombre}</span>
-                        ) : (
-                          <span className="text-[11px] text-purple-600 font-medium">Sistema</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )
-              }
-
-              // Contactos normales
-              const esCita = contacto.resultado?.toLowerCase().includes('cita') || Boolean(contacto.fecha_cita) || Boolean(contacto.tipo_cita) || contacto.tipo_contacto?.toLowerCase().includes('cita') || Boolean(contacto.cita_estado_id)
-              const tipoDisplay = contacto.tipo_cita || contacto.tipo_contacto
-              return (
-                <div key={contacto.id} className="flex gap-3">
-                  <ContactoIcon tipo={tipoDisplay} />
-                  <div className={`flex-1 bg-white rounded-lg p-3 shadow-sm ${esCita ? 'border border-indigo-200' : 'border border-gray-100'}`}>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-semibold text-gray-700 capitalize">
-                          {tipoDisplay}
-                          {contacto.resultado && (
-                            <span className="ml-1.5 font-normal text-gray-400">— {contacto.resultado.replace(/_/g, ' ')}</span>
-                          )}
-                        </span>
-                        {/* Fecha cita — siempre visible en el header cuando existe */}
-                        {contacto.fecha_cita && (
-                          <span className="inline-flex items-center gap-1 bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded-full px-2 py-0.5">
-                            <Calendar size={9} /> {formatDateTime(contacto.fecha_cita)}
-                          </span>
-                        )}
-                        {/* Sin fecha pero es cita — advertencia */}
-                        {esCita && !contacto.fecha_cita && (
-                          <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-full px-2 py-0.5">
-                            <AlertCircle size={9} /> Sin fecha
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-xs text-gray-400">
-                          {formatDateTime(contacto.created_at)}
-                        </span>
-                        {((canAssign && !user?.role_id) || (user?.role === 'asesor' && !user?.role_id && (contactPerms.asesor_can_edit || esCita)) || (user?.role_id && (esCita ? hasPermission(user, 'agenda.edit') : hasPermission(user, 'leads.edit')))) && (
-                            <button
-                              onClick={() => setEditingContactoId(
-                                editingContactoId === contacto.id ? null : contacto.id
+                        return (
+                          <div key={contacto.id} className="flex gap-3 items-center">
+                            <div className={`w-8 h-8 rounded-full ${iconBg} flex items-center justify-center shrink-0`}>
+                              {isAdminSpecial ? (
+                                <Shield size={14} className="text-amber-700" />
+                              ) : isReactivado ? (
+                                <RefreshCw size={14} className="text-emerald-700" />
+                              ) : isAuto ? (
+                                <Bot size={14} className="text-purple-600" />
+                              ) : (
+                                <Tag size={14} className="text-amber-500" />
                               )}
-                              className="p-1 rounded hover:bg-amber-50 text-gray-300 hover:text-amber-500 transition-colors"
-                              title={esCita ? "Editar cita" : "Editar contacto"}
-                            >
-                              <Edit2 size={12} />
-                            </button>
-                        )}
-                        {((canAssign && !user?.role_id) || (user?.role === 'asesor' && !user?.role_id && contactPerms.asesor_can_delete) || (user?.role_id && (esCita ? (hasPermission(user, 'agenda.edit') || hasPermission(user, 'leads.delete')) : hasPermission(user, 'leads.delete')))) && (
-                            <button
-                              onClick={() => handleDeleteContacto(contacto.id)}
-                              disabled={deletingContactoId === contacto.id}
-                              className="p-1 rounded hover:bg-red-50 text-gray-300 hover:text-red-400 disabled:opacity-50 transition-colors"
-                              title="Eliminar contacto"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                        )}
-                      </div>
-                    </div>
-                    {editingContactoId === contacto.id ? (
-                      <EditContactoForm
-                        leadId={id}
-                        contacto={contacto}
-                        tipos={tiposContacto}
-                        tiposCita={tiposCita}
-                        resultados={resultadosContacto}
-                        citaEstados={citaEstados}
-                        onOptimisticUpdate={(patch) => {
-                          // V042 — actualiza el contacto en el array local
-                          // CON PERSISTENCIA: el patch tiene los campos
-                          // editados; los aplicamos sobre el contacto.
-                          // Marcamos con __local_cita_estado para que el
-                          // refreshHistorial no los pise si el GET no
-                          // trae cita_estado_id (deploy lageado).
-                          setContactos(prev => prev.map(c =>
-                            c.id === patch.id
-                              ? { ...c, ...patch, __local_cita_estado: patch.cita_estado_id != null }
-                              : c
-                          ))
-                        }}
-                        onSuccess={() => {
-                          // V042: NO llamamos fetchLead aca. El optimistic
-                          // update ya tiene los valores correctos. Llamar
-                          // fetchLead corre el riesgo de pisar los datos
-                          // si el backend deploy esta lageado y el GET
-                          // no devuelve cita_estado_id. El polling de
-                          // refreshHistorial cada 15s se encarga del
-                          // sync eventual.
-                          setEditingContactoId(null)
-                        }}
-                        onCancel={() => setEditingContactoId(null)}
-                      />
-                    ) : (
-                      <>
-                        {contacto.notas && contacto.notas !== 'null' && (
-                          <p className="text-sm text-gray-600">{contacto.notas}</p>
-                        )}
-                        {contacto.proxima_accion && contacto.proxima_accion !== 'null' && (
-                          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-indigo-600">
-                            <Calendar size={11} />
-                            <span>{contacto.proxima_accion}</span>
-                            {contacto.fecha_proxima_accion && (
-                              <span className="text-gray-400">
-                                · {formatDateTime(contacto.fecha_proxima_accion)}
-                              </span>
-                            )}
+                            </div>
+                            <div className={`flex-1 ${cardBg} border rounded-lg px-3 py-2 flex items-center justify-between gap-3`}>
+                              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                <span className={`text-xs font-medium ${isAdminSpecial ? 'text-amber-950 font-semibold' : isReactivado ? 'text-emerald-950 font-semibold' : isAuto ? 'text-purple-900' : 'text-amber-700'}`}>
+                                  {contacto.notas}
+                                </span>
+                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded border ${badgeBg}`}>
+                                  {badgeLabel}
+                                </span>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span className="text-xs text-gray-400 block">{formatDateTime(contacto.created_at)}</span>
+                                {contacto.asesor_nombre ? (
+                                  <span className="text-xs text-gray-500 font-medium">por {contacto.asesor_nombre}</span>
+                                ) : isAuto ? (
+                                  <span className="text-[11px] text-purple-600 font-medium">Sistema</span>
+                                ) : null}
+                              </div>
+                            </div>
                           </div>
-                        )}
-                        {contacto.duracion_minutos && (
-                          <p className="text-xs text-gray-400 mt-1">{contacto.duracion_minutos} min</p>
-                        )}
-                        {/* URL de reunión virtual en el historial */}
-                        {contacto.url_reunion && (
-                          <div className="mt-2">
-                            <a
-                              href={contacto.url_reunion.startsWith('http://') || contacto.url_reunion.startsWith('https://') ? contacto.url_reunion : `https://${contacto.url_reunion}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-colors"
-                              title="Abrir enlace de reunión"
-                            >
-                              <Video size={13} className="text-indigo-600 dark:text-indigo-400" />
-                              <span>Unirse a reunión virtual</span>
-                              <ExternalLink size={11} className="text-indigo-400 ml-0.5" />
-                            </a>
+                        )
+                      }
+
+                      // Eventos del sistema, reasignaciones y cambios de fuente: renderizado compacto de auditoría
+                      if (['sistema', 'reasignacion', 'cambio_fuente'].includes(contacto.tipo_contacto)) {
+                        const isReasig = contacto.tipo_contacto === 'reasignacion'
+                        const isFuente = contacto.tipo_contacto === 'cambio_fuente'
+                        return (
+                          <div key={contacto.id} className="flex gap-3 items-center">
+                            <div className={`w-8 h-8 rounded-full ${isReasig ? 'bg-blue-50' : isFuente ? 'bg-amber-50' : 'bg-purple-50'} flex items-center justify-center shrink-0`}>
+                              {isReasig ? <RefreshCw size={14} className="text-blue-600" /> : isFuente ? <Tag size={14} className="text-amber-500" /> : <Bot size={14} className="text-purple-600" />}
+                            </div>
+                            <div className={`flex-1 ${isReasig ? 'bg-blue-50/50 border-blue-100' : isFuente ? 'bg-amber-50/60 border-amber-100' : 'bg-purple-50/50 border-purple-100'} border rounded-lg px-3 py-2 flex items-center justify-between gap-3`}>
+                              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                <span className={`text-xs font-medium ${isReasig ? 'text-blue-900' : isFuente ? 'text-amber-700' : 'text-purple-900'}`}>
+                                  {contacto.notas || contacto.resultado || 'Movimiento del sistema'}
+                                </span>
+                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded ${isReasig ? 'bg-blue-100 text-blue-700 border border-blue-200' : isFuente ? 'bg-amber-100 text-amber-700 border border-amber-200' : 'bg-purple-100 text-purple-700 border border-purple-200'}`}>
+                                  {isReasig ? '🔄 Reasignación' : isFuente ? '🏷️ Fuente' : '⚡ Sistema'}
+                                </span>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span className="text-xs text-gray-400 block">{formatDateTime(contacto.created_at)}</span>
+                                {contacto.asesor_nombre ? (
+                                  <span className="text-xs text-gray-400">por {contacto.asesor_nombre}</span>
+                                ) : (
+                                  <span className="text-[11px] text-purple-600 font-medium">Sistema</span>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                        )}
-                        {/* V042 — Footer del card: 'por {asesor}' a la izquierda
+                        )
+                      }
+
+                      // Contactos normales
+                      const esCita = contacto.resultado?.toLowerCase().includes('cita') || Boolean(contacto.fecha_cita) || Boolean(contacto.tipo_cita) || contacto.tipo_contacto?.toLowerCase().includes('cita') || Boolean(contacto.cita_estado_id)
+                      const tipoDisplay = contacto.tipo_cita || contacto.tipo_contacto
+                      return (
+                        <div key={contacto.id} className="flex gap-3">
+                          <ContactoIcon tipo={tipoDisplay} />
+                          <div className={`flex-1 bg-white rounded-lg p-3 shadow-sm ${esCita ? 'border border-indigo-200' : 'border border-gray-100'}`}>
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-semibold text-gray-700 capitalize">
+                                  {tipoDisplay}
+                                  {contacto.resultado && (
+                                    <span className="ml-1.5 font-normal text-gray-400">— {contacto.resultado.replace(/_/g, ' ')}</span>
+                                  )}
+                                </span>
+                                {/* Fecha cita — siempre visible en el header cuando existe */}
+                                {contacto.fecha_cita && (
+                                  <span className="inline-flex items-center gap-1 bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded-full px-2 py-0.5">
+                                    <Calendar size={9} /> {formatDateTime(contacto.fecha_cita)}
+                                  </span>
+                                )}
+                                {/* Sin fecha pero es cita — advertencia */}
+                                {esCita && !contacto.fecha_cita && (
+                                  <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-full px-2 py-0.5">
+                                    <AlertCircle size={9} /> Sin fecha
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="text-xs text-gray-400">
+                                  {formatDateTime(contacto.created_at)}
+                                </span>
+                                {((canAssign && !user?.role_id) || (user?.role === 'asesor' && !user?.role_id && (contactPerms.asesor_can_edit || esCita)) || (user?.role_id && (esCita ? hasPermission(user, 'agenda.edit') : hasPermission(user, 'leads.edit')))) && (
+                                  <button
+                                    onClick={() => setEditingContactoId(
+                                      editingContactoId === contacto.id ? null : contacto.id
+                                    )}
+                                    className="p-1 rounded hover:bg-amber-50 text-gray-300 hover:text-amber-500 transition-colors"
+                                    title={esCita ? "Editar cita" : "Editar contacto"}
+                                  >
+                                    <Edit2 size={12} />
+                                  </button>
+                                )}
+                                {((canAssign && !user?.role_id) || (user?.role === 'asesor' && !user?.role_id && contactPerms.asesor_can_delete) || (user?.role_id && (esCita ? (hasPermission(user, 'agenda.edit') || hasPermission(user, 'leads.delete')) : hasPermission(user, 'leads.delete')))) && (
+                                  <button
+                                    onClick={() => handleDeleteContacto(contacto.id)}
+                                    disabled={deletingContactoId === contacto.id}
+                                    className="p-1 rounded hover:bg-red-50 text-gray-300 hover:text-red-400 disabled:opacity-50 transition-colors"
+                                    title="Eliminar contacto"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {editingContactoId === contacto.id ? (
+                              <EditContactoForm
+                                leadId={id}
+                                contacto={contacto}
+                                tipos={tiposContacto}
+                                tiposCita={tiposCita}
+                                resultados={resultadosContacto}
+                                citaEstados={citaEstados}
+                                onOptimisticUpdate={(patch) => {
+                                  // V042 — actualiza el contacto en el array local
+                                  // CON PERSISTENCIA: el patch tiene los campos
+                                  // editados; los aplicamos sobre el contacto.
+                                  // Marcamos con __local_cita_estado para que el
+                                  // refreshHistorial no los pise si el GET no
+                                  // trae cita_estado_id (deploy lageado).
+                                  setContactos(prev => prev.map(c =>
+                                    c.id === patch.id
+                                      ? { ...c, ...patch, __local_cita_estado: patch.cita_estado_id != null }
+                                      : c
+                                  ))
+                                }}
+                                onSuccess={() => {
+                                  // V042: NO llamamos fetchLead aca. El optimistic
+                                  // update ya tiene los valores correctos. Llamar
+                                  // fetchLead corre el riesgo de pisar los datos
+                                  // si el backend deploy esta lageado y el GET
+                                  // no devuelve cita_estado_id. El polling de
+                                  // refreshHistorial cada 15s se encarga del
+                                  // sync eventual.
+                                  setEditingContactoId(null)
+                                }}
+                                onCancel={() => setEditingContactoId(null)}
+                              />
+                            ) : (
+                              <>
+                                {contacto.notas && contacto.notas !== 'null' && (
+                                  <p className="text-sm text-gray-600">{contacto.notas}</p>
+                                )}
+                                {contacto.proxima_accion && contacto.proxima_accion !== 'null' && (
+                                  <div className="mt-1.5 flex items-center gap-1.5 text-xs text-indigo-600">
+                                    <Calendar size={11} />
+                                    <span>{contacto.proxima_accion}</span>
+                                    {contacto.fecha_proxima_accion && (
+                                      <span className="text-gray-400">
+                                        · {formatDateTime(contacto.fecha_proxima_accion)}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                                {contacto.duracion_minutos && (
+                                  <p className="text-xs text-gray-400 mt-1">{contacto.duracion_minutos} min</p>
+                                )}
+                                {/* URL de reunión virtual en el historial */}
+                                {contacto.url_reunion && (
+                                  <div className="mt-2">
+                                    <a
+                                      href={contacto.url_reunion.startsWith('http://') || contacto.url_reunion.startsWith('https://') ? contacto.url_reunion : `https://${contacto.url_reunion}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-colors"
+                                      title="Abrir enlace de reunión"
+                                    >
+                                      <Video size={13} className="text-indigo-600 dark:text-indigo-400" />
+                                      <span>Unirse a reunión virtual</span>
+                                      <ExternalLink size={11} className="text-indigo-400 ml-0.5" />
+                                    </a>
+                                  </div>
+                                )}
+                                {/* V042 — Footer del card: 'por {asesor}' a la izquierda
                             y badge de estado de cita a la derecha (bottom-right
                             como pidio el usuario). Ambos en la misma fila con
                             justify-between. Si no hay cita, solo se ve el asesor. */}
-                        <div className="mt-1.5 flex items-end justify-between gap-2">
-                          <p className="text-xs text-gray-400">
-                            {contacto.asesor_nombre ? `por ${contacto.asesor_nombre}` : ''}
-                          </p>
-                          {contacto.fecha_cita && (() => {
-                            const estadoNombre = contacto.cita_estado_nombre || 'Pendiente'
-                            const estadoColor  = contacto.cita_estado_color  || '#3B82F6'
-                            const code = (contacto.cita_estado_codigo || estadoNombre || '').toLowerCase()
-                            const StatusIcon =
-                              code.includes('pendiente')  ? Clock :
-                              code.includes('completa')   ? CheckCircle :
-                              code.includes('reprogram')  ? RefreshCw :
-                              code.includes('cancel')     ? XCircle :
-                              code.includes('asisti')     ? AlertCircle :
-                              Calendar
-                            return (
-                              <button
-                                type="button"
-                                onClick={() => setEditingContactoId(contacto.id)}
-                                className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border-2 hover:scale-[1.03] transition-transform cursor-pointer shrink-0"
-                                style={{
-                                  backgroundColor: estadoColor + '15',
-                                  color: estadoColor,
-                                  borderColor: estadoColor + '60',
-                                }}
-                                title="Click para cambiar el estado de la cita"
-                              >
-                                <StatusIcon size={12} />
-                                Cita: {estadoNombre}
-                              </button>
-                            )
-                          })()}
+                                <div className="mt-1.5 flex items-end justify-between gap-2">
+                                  <p className="text-xs text-gray-400">
+                                    {contacto.asesor_nombre ? `por ${contacto.asesor_nombre}` : ''}
+                                  </p>
+                                  {contacto.fecha_cita && (() => {
+                                    const estadoNombre = contacto.cita_estado_nombre || 'Pendiente'
+                                    const estadoColor = contacto.cita_estado_color || '#3B82F6'
+                                    const code = (contacto.cita_estado_codigo || estadoNombre || '').toLowerCase()
+                                    const StatusIcon =
+                                      code.includes('pendiente') ? Clock :
+                                        code.includes('completa') ? CheckCircle :
+                                          code.includes('reprogram') ? RefreshCw :
+                                            code.includes('cancel') ? XCircle :
+                                              code.includes('asisti') ? AlertCircle :
+                                                Calendar
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingContactoId(contacto.id)}
+                                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border-2 hover:scale-[1.03] transition-transform cursor-pointer shrink-0"
+                                        style={{
+                                          backgroundColor: estadoColor + '15',
+                                          color: estadoColor,
+                                          borderColor: estadoColor + '60',
+                                        }}
+                                        title="Click para cambiar el estado de la cita"
+                                      >
+                                        <StatusIcon size={12} />
+                                        Cita: {estadoNombre}
+                                      </button>
+                                    )
+                                  })()}
+                                </div>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      </>
-                    )}
+                      )
+                    })}
                   </div>
-                </div>
-              )
-            })}
+                )
+              })()}
+            </div>
           </div>
-            )
-          })()}
-        </div>
-      </div>
         </>
       )}
 

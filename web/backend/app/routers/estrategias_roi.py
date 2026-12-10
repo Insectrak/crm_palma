@@ -14,7 +14,7 @@ from fastapi.responses import Response
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, Field
 
-from app.auth.jwt import get_current_user
+from app.auth.jwt import get_current_user, require_supervisor_or_admin
 from app.auth.permissions import check_permission, has_permission
 from app.auth.schemas import TokenData
 from app.database import get_db
@@ -37,6 +37,14 @@ class InversionCreateIn(BaseModel):
     separaciones_manual: Optional[int] = Field(None, ge=0)
     ventas_manual: Optional[int] = Field(None, ge=0)
     notas: Optional[str] = None
+
+
+class EvaluacionSupervisorIn(BaseModel):
+    anio: int = Field(..., ge=2020, le=2100)
+    mes: int = Field(..., ge=1, le=12)
+    asesor_id: str
+    nota_supervisor_5: float = Field(..., ge=0, le=5)
+    comentarios: Optional[str] = None
 
 
 def _norm_strategy_key(name: Optional[str]) -> str:
@@ -467,7 +475,7 @@ def get_evaluacion_mensual_crm(
     start_date = f"{y:04d}-{m:02d}-01"
 
     scope_where = ["u.is_active = TRUE", "u.role IN ('asesor', 'supervisor')"]
-    params: list = [start_date]
+    params: list = [start_date, start_date, y, m]
 
     if current_user.role == "asesor":
         scope_where.append("u.id = %s::uuid")
@@ -525,15 +533,22 @@ def get_evaluacion_mensual_crm(
                     COUNT(lm.id) FILTER (WHERE lm.estado_norm ~ '(separac|venta concretad|matr|ganad|cierr)')::int AS cierres_y_sep,
                     COUNT(lm.id) FILTER (WHERE lm.estado_norm ~ '(separac|venta concretad|matr|ganad|cierr)' AND lm.tiene_docs)::int AS expedientes_con_docs,
                     COALESCE(cm.total_citas, 0)::int AS total_citas,
-                    COALESCE(cm.citas_vencidas_sin_actualizar, 0)::int AS citas_sin_actualizar
+                    COALESCE(cm.citas_vencidas_sin_actualizar, 0)::int AS citas_sin_actualizar,
+                    ev.nota_supervisor_5::float AS nota_supervisor_5,
+                    ev.comentarios AS evaluacion_comentarios,
+                    TRIM(COALESCE(ue.first_name,'') || ' ' || COALESCE(ue.last_name,'')) AS evaluado_por_nombre,
+                    ev.updated_at::text AS evaluacion_updated_at
                 FROM auth.users u
                 LEFT JOIN leads_mes lm ON lm.asesor_id = u.id
                 LEFT JOIN citas_mes cm ON cm.asesor_id = u.id
+                LEFT JOIN crm.evaluaciones_asesores ev ON ev.anio = %s AND ev.mes = %s AND ev.asesor_id = u.id
+                LEFT JOIN auth.users ue ON ue.id = ev.evaluado_por
                 WHERE {' AND '.join(scope_where)}
-                GROUP BY u.id, u.first_name, u.last_name, u.role, cm.total_citas, cm.citas_vencidas_sin_actualizar
+                GROUP BY u.id, u.first_name, u.last_name, u.role, cm.total_citas, cm.citas_vencidas_sin_actualizar,
+                         ev.nota_supervisor_5, ev.comentarios, ue.first_name, ue.last_name, ev.updated_at
                 ORDER BY leads_asignados DESC, asesor_nombre
                 """,
-                [start_date] + params,
+                params,
             )
             rows = cur.fetchall()
 
@@ -554,6 +569,8 @@ def get_evaluacion_mensual_crm(
         pts_citas = round(pct_citas * 15.0, 2)
         pts_docs = round(pct_docs * 15.0, 2)
         score_crm_95 = round(pts_gestion + pts_sla + pts_ficha + pts_citas + pts_docs, 2)
+        nota_sup = float(r["nota_supervisor_5"]) if r.get("nota_supervisor_5") is not None else None
+        score_total_100 = round(score_crm_95 + (nota_sup if nota_sup is not None else 0.0), 2)
 
         evaluaciones.append({
             "asesor_id": r["asesor_id"],
@@ -573,11 +590,110 @@ def get_evaluacion_mensual_crm(
                 "documentos_15": pts_docs,
             },
             "score_uso_crm_95": score_crm_95,
-            "nivel": "Sobresaliente" if score_crm_95 >= 82 else ("Satisfactorio" if score_crm_95 >= 65 else "Por Mejorar"),
+            "nota_supervisor_5": nota_sup,
+            "supervisor_evaluado": nota_sup is not None,
+            "score_total_100": score_total_100,
+            "comentarios": r.get("evaluacion_comentarios"),
+            "evaluado_por_nombre": r.get("evaluado_por_nombre"),
+            "evaluacion_updated_at": r.get("evaluacion_updated_at"),
+            "nivel": "Sobresaliente" if score_total_100 >= 85 else ("Satisfactorio" if score_total_100 >= 68 else "Por Mejorar"),
         })
 
-    evaluaciones.sort(key=lambda x: x["score_uso_crm_95"], reverse=True)
+    evaluaciones.sort(key=lambda x: x["score_total_100"], reverse=True)
     return {"periodo": {"anio": y, "mes": m}, "items": evaluaciones}
+
+
+@router.post("/evaluacion-crm/supervisor")
+def save_evaluacion_supervisor(
+    data: EvaluacionSupervisorIn,
+    current_user: TokenData = Depends(require_supervisor_or_admin),
+):
+    """Guarda el 5% cualitativo del supervisor/gerencia y consolida la evaluación mensual del asesor."""
+    if current_user.role == "supervisor" and data.asesor_id != current_user.user_id:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM crm.equipos WHERE supervisor_id = %s::uuid AND asesor_id = %s::uuid AND activo = TRUE",
+                    (current_user.user_id, data.asesor_id),
+                )
+                if not cur.fetchone():
+                    raise HTTPException(status_code=403, detail="Solo puedes evaluar a asesores de tu equipo.")
+
+    snapshot = get_evaluacion_mensual_crm(anio=data.anio, mes=data.mes, current_user=current_user)
+    item = next((i for i in snapshot["items"] if i["asesor_id"] == data.asesor_id), None)
+    nota_crm_95 = float(item["score_uso_crm_95"]) if item else 0.0
+    total_100 = round(nota_crm_95 + float(data.nota_supervisor_5), 2)
+
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                INSERT INTO crm.evaluaciones_asesores (
+                    anio, mes, asesor_id, nota_crm_95, nota_supervisor_5,
+                    total_100, comentarios, evaluado_por
+                )
+                VALUES (%s, %s, %s::uuid, %s, %s, %s, %s, %s::uuid)
+                ON CONFLICT (anio, mes, asesor_id) DO UPDATE SET
+                    nota_crm_95 = EXCLUDED.nota_crm_95,
+                    nota_supervisor_5 = EXCLUDED.nota_supervisor_5,
+                    total_100 = EXCLUDED.total_100,
+                    comentarios = EXCLUDED.comentarios,
+                    evaluado_por = EXCLUDED.evaluado_por,
+                    updated_at = NOW()
+                RETURNING id, anio, mes, asesor_id::text AS asesor_id,
+                          nota_crm_95::float, nota_supervisor_5::float, total_100::float,
+                          comentarios, updated_at::text AS updated_at
+                """,
+                (
+                    data.anio,
+                    data.mes,
+                    data.asesor_id,
+                    nota_crm_95,
+                    round(float(data.nota_supervisor_5), 2),
+                    total_100,
+                    data.comentarios.strip() if data.comentarios else None,
+                    current_user.user_id,
+                ),
+            )
+            saved = dict(cur.fetchone())
+        conn.commit()
+    return {"message": "Evaluación mensual registrada", "evaluacion": saved}
+
+
+@router.get("/evaluacion-crm/asesor/{asesor_id}")
+def get_evaluacion_historial_asesor(
+    asesor_id: str,
+    current_user: TokenData = Depends(get_current_user),
+):
+    """Historial mensual de evaluaciones guardadas para auditoría en el perfil del asesor."""
+    if current_user.role == "asesor" and current_user.user_id != asesor_id:
+        raise HTTPException(status_code=403, detail="Solo puedes consultar tu propio historial")
+    if current_user.role == "supervisor" and current_user.user_id != asesor_id:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM crm.equipos WHERE supervisor_id = %s::uuid AND asesor_id = %s::uuid AND activo = TRUE",
+                    (current_user.user_id, asesor_id),
+                )
+                if not cur.fetchone():
+                    raise HTTPException(status_code=403, detail="El asesor no pertenece a tu equipo")
+
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT ev.id, ev.anio, ev.mes, ev.nota_crm_95::float, ev.nota_supervisor_5::float,
+                       ev.total_100::float, ev.comentarios, ev.updated_at::text AS updated_at,
+                       TRIM(COALESCE(ue.first_name,'') || ' ' || COALESCE(ue.last_name,'')) AS evaluado_por_nombre
+                FROM crm.evaluaciones_asesores ev
+                LEFT JOIN auth.users ue ON ue.id = ev.evaluado_por
+                WHERE ev.asesor_id = %s::uuid
+                ORDER BY ev.anio DESC, ev.mes DESC
+                LIMIT 24
+                """,
+                (asesor_id,),
+            )
+            return {"asesor_id": asesor_id, "items": [dict(r) for r in cur.fetchall()]}
 
 
 @router.get("/comisiones")
@@ -585,10 +701,12 @@ def get_comisiones_gerencia(
     anio: Optional[int] = Query(None),
     mes: Optional[int] = Query(None),
     pct_asesor: float = Query(2.0, ge=0, le=20),
+    pct_segunda_voz: float = Query(1.0, ge=0, le=20),
     pct_supervisor: float = Query(0.5, ge=0, le=10),
+    solo_validadas: bool = Query(True),
     current_user: TokenData = Depends(check_permission("gerencia.comisiones")),
 ):
-    """Dashboard Gerencial de Comisiones (acceso restringido por permiso gerencia.comisiones)."""
+    """Dashboard Gerencial de Comisiones (valida expediente aprobado por Legal y diferencia Cierre autónomo vs Con segunda voz)."""
     if current_user.role == "asesor" and not has_permission(current_user, "_all"):
         raise HTTPException(status_code=403, detail="Acceso restringido solo a Gerencia / Administración")
 
@@ -596,19 +714,26 @@ def get_comisiones_gerencia(
     y = anio or today.year
     m = mes or today.month
 
+    legal_filter = "AND (sr.tipo <> 'cierre' OR l.legal_estado = 'aprobado')" if solo_validadas else ""
+
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                """
+                f"""
                 SELECT
-                    COALESCE(NULLIF(TRIM(asesor), ''), 'Sin asignar') AS asesor,
-                    COUNT(*) FILTER (WHERE tipo = 'cierre')::int AS ventas,
-                    COUNT(*) FILTER (WHERE tipo = 'separacion')::int AS separaciones,
-                    COALESCE(SUM(monto_numerico) FILTER (WHERE tipo = 'cierre'), 0)::float AS volumen_ventas,
-                    COALESCE(SUM(monto_numerico) FILTER (WHERE tipo = 'separacion'), 0)::float AS volumen_separaciones
-                FROM crm.separaciones_registros
-                WHERE activo = TRUE AND anio = %s AND mes = %s
-                GROUP BY COALESCE(NULLIF(TRIM(asesor), ''), 'Sin asignar')
+                    COALESCE(NULLIF(TRIM(sr.asesor), ''), 'Sin asignar') AS asesor,
+                    COUNT(*) FILTER (WHERE sr.tipo = 'cierre')::int AS ventas,
+                    COUNT(*) FILTER (WHERE sr.tipo = 'cierre' AND COALESCE(l.tipo_cierre, '') <> 'Con segunda voz')::int AS ventas_autonomas,
+                    COUNT(*) FILTER (WHERE sr.tipo = 'cierre' AND l.tipo_cierre = 'Con segunda voz')::int AS ventas_segunda_voz,
+                    COUNT(*) FILTER (WHERE sr.tipo = 'separacion')::int AS separaciones,
+                    COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'cierre'), 0)::float AS volumen_ventas,
+                    COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'cierre' AND COALESCE(l.tipo_cierre, '') <> 'Con segunda voz'), 0)::float AS volumen_autonomo,
+                    COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'cierre' AND l.tipo_cierre = 'Con segunda voz'), 0)::float AS volumen_segunda_voz,
+                    COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'separacion'), 0)::float AS volumen_separaciones
+                FROM crm.separaciones_registros sr
+                LEFT JOIN crm.leads l ON l.id = sr.lead_id
+                WHERE sr.activo = TRUE AND sr.anio = %s AND sr.mes = %s {legal_filter}
+                GROUP BY COALESCE(NULLIF(TRIM(sr.asesor), ''), 'Sin asignar')
                 ORDER BY volumen_ventas DESC, ventas DESC
                 """,
                 (y, m),
@@ -616,22 +741,52 @@ def get_comisiones_gerencia(
             items = []
             for r in cur.fetchall():
                 vol = float(r["volumen_ventas"] or 0.0)
-                com_asesor = round(vol * (pct_asesor / 100.0), 2)
+                vol_aut = float(r["volumen_autonomo"] or 0.0)
+                vol_sv = float(r["volumen_segunda_voz"] or 0.0)
+                com_aut = round(vol_aut * (pct_asesor / 100.0), 2)
+                com_sv = round(vol_sv * (pct_segunda_voz / 100.0), 2)
+                com_asesor = round(com_aut + com_sv, 2)
                 com_sup = round(vol * (pct_supervisor / 100.0), 2)
                 items.append({
                     "asesor": r["asesor"],
                     "ventas": r["ventas"],
+                    "ventas_autonomas": r["ventas_autonomas"],
+                    "ventas_segunda_voz": r["ventas_segunda_voz"],
                     "separaciones": r["separaciones"],
                     "volumen_ventas": vol,
+                    "volumen_autonomo": vol_aut,
+                    "volumen_segunda_voz": vol_sv,
                     "volumen_separaciones": float(r["volumen_separaciones"] or 0.0),
                     "comision_asesor": com_asesor,
                     "comision_supervisor": com_sup,
                     "total_comisiones": round(com_asesor + com_sup, 2),
                 })
 
+            cur.execute(
+                """
+                SELECT
+                    COUNT(*) FILTER (WHERE sr.tipo = 'cierre' AND COALESCE(l.legal_estado, 'sin_enviar') <> 'aprobado')::int AS pendientes_count,
+                    COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'cierre' AND COALESCE(l.legal_estado, 'sin_enviar') <> 'aprobado'), 0)::float AS pendientes_volumen
+                FROM crm.separaciones_registros sr
+                LEFT JOIN crm.leads l ON l.id = sr.lead_id
+                WHERE sr.activo = TRUE AND sr.anio = %s AND sr.mes = %s
+                """,
+                (y, m),
+            )
+            pend = dict(cur.fetchone() or {})
+
     return {
         "periodo": {"anio": y, "mes": m},
-        "parametros": {"pct_asesor": pct_asesor, "pct_supervisor": pct_supervisor},
+        "parametros": {
+            "pct_asesor": pct_asesor,
+            "pct_segunda_voz": pct_segunda_voz,
+            "pct_supervisor": pct_supervisor,
+            "solo_validadas": solo_validadas,
+        },
+        "pendientes_legal": {
+            "cantidad": pend.get("pendientes_count", 0),
+            "volumen": float(pend.get("pendientes_volumen", 0.0) or 0.0),
+        },
         "totales": {
             "volumen_ventas": round(sum(i["volumen_ventas"] for i in items), 2),
             "comisiones_asesores": round(sum(i["comision_asesor"] for i in items), 2),
@@ -685,7 +840,7 @@ async def create_recurso_comercial(
     user: TokenData = Depends(check_permission("catalogos.fuentes.manage", "admin")),
 ):
     cat = categoria.strip().lower()
-    if cat not in ("brochure", "plano", "landing", "video", "tarifario", "otro"):
+    if cat not in ("brochure", "plano", "landing", "video", "tarifario", "speech", "otro"):
         raise HTTPException(status_code=400, detail="categoría inválida")
 
     file_bytes = None

@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
-import { FolderOpen, Plus, ExternalLink, Download, Copy, Trash2 } from 'lucide-react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import { FolderOpen, Plus, ExternalLink, Download, Copy, Trash2, Monitor, X, Building2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import useAuthStore from '@/store/authStore'
@@ -13,6 +13,7 @@ const CATS = [
   { id: 'landing', label: 'Landing Pages' },
   { id: 'video', label: 'Videos / Tours' },
   { id: 'tarifario', label: 'Lista de Precios' },
+  { id: 'speech', label: 'Speech de Ventas' },
   { id: 'otro', label: 'Otros' },
 ]
 
@@ -22,6 +23,10 @@ export default function RecursosComerciales() {
 
   const [items, setItems] = useState([])
   const [catFilter, setCatFilter] = useState('')
+  const [proyFilter, setProyFilter] = useState('')
+  const [groupByProject, setGroupByProject] = useState(true)
+  const [presentationMode, setPresentationMode] = useState(false)
+  const [activeSlide, setActiveSlide] = useState(null)
   const [showModal, setShowModal] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
   const [form, setForm] = useState({ titulo: '', categoria: 'brochure', proyecto: '', descripcion: '', url: '', file: null })
@@ -36,6 +41,27 @@ export default function RecursosComerciales() {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  const proyectosList = useMemo(
+    () => Array.from(new Set(items.map(i => (i.proyecto || '').trim()).filter(Boolean))).sort(),
+    [items],
+  )
+
+  const filteredItems = useMemo(() => {
+    if (!proyFilter) return items
+    if (proyFilter === '__GENERAL__') return items.filter(i => !(i.proyecto || '').trim())
+    return items.filter(i => (i.proyecto || '').trim() === proyFilter)
+  }, [items, proyFilter])
+
+  const groupedByProject = useMemo(() => {
+    const map = new Map()
+    for (const r of filteredItems) {
+      const key = (r.proyecto || '').trim() || 'Recursos Generales'
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(r)
+    }
+    return Array.from(map.entries())
+  }, [filteredItems])
 
   const handleSave = async (e) => {
     e.preventDefault()
@@ -58,7 +84,7 @@ export default function RecursosComerciales() {
   }
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-5">
+    <div className="p-3 sm:p-6 max-w-[1600px] mx-auto space-y-5">
       <div className="bg-white dark:bg-[#121a29] p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="p-2.5 rounded-xl bg-violet-50 text-violet-700 border border-violet-200">
@@ -72,11 +98,22 @@ export default function RecursosComerciales() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={proyFilter} onChange={e => setProyFilter(e.target.value)} className="h-9 text-sm border rounded-md px-3 bg-white dark:bg-slate-900">
+            <option value="">Todos los proyectos</option>
+            <option value="__GENERAL__">Generales</option>
+            {proyectosList.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
           <select value={catFilter} onChange={e => setCatFilter(e.target.value)} className="h-9 text-sm border rounded-md px-3 bg-white dark:bg-slate-900">
             <option value="">Todas las categorías</option>
             {CATS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
+          <Button variant={groupByProject ? 'secondary' : 'outline'} size="sm" onClick={() => setGroupByProject(v => !v)}>
+            <Building2 size={14} className="mr-1" /> {groupByProject ? 'Agrupado por Proyecto' : 'Vista Plana'}
+          </Button>
+          <Button variant="outline" size="sm" className="border-indigo-300 text-indigo-700" onClick={() => { setActiveSlide(filteredItems[0] || null); setPresentationMode(true) }}>
+            <Monitor size={14} className="mr-1" /> Modo Zoom
+          </Button>
           {canManage && (
             <Button size="sm" onClick={() => setShowModal(true)}>
               <Plus size={14} className="mr-1" /> Agregar Recurso
@@ -85,24 +122,107 @@ export default function RecursosComerciales() {
         </div>
       </div>
 
+      {groupByProject ? (
+        <div className="space-y-6">
+          {groupedByProject.map(([proyName, proyItems]) => (
+            <div key={proyName} className="space-y-3">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                <Building2 size={15} className="text-indigo-600" /> {proyName} ({proyItems.length})
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {proyItems.map(r => (
+                  <div key={r.id} className="bg-white dark:bg-[#121a29] p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          {CATS.find(c => c.id === r.categoria)?.label || r.categoria}
+                        </span>
+                        {r.proyecto && <span className="text-xs text-slate-500 font-medium">{r.proyecto}</span>}
+                      </div>
+                      <h3 className="font-bold text-sm mt-2">{r.titulo}</h3>
+                      {r.descripcion && <p className="text-xs text-slate-500 mt-1 whitespace-pre-line">{r.descripcion}</p>}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t text-xs">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {r.url && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => { setActiveSlide(r); setPresentationMode(true) }}
+                              className="text-violet-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                            >
+                              <Monitor size={12} /> Proyectar
+                            </button>
+                            <a href={r.url} target="_blank" rel="noreferrer" className="text-indigo-700 font-semibold hover:underline flex items-center gap-1">
+                              <ExternalLink size={12} /> Abrir
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(r.url)
+                                setCopiedId(r.id)
+                                setTimeout(() => setCopiedId(null), 1500)
+                              }}
+                              className="text-slate-600 hover:text-slate-900 flex items-center gap-1"
+                            >
+                              <Copy size={12} /> {copiedId === r.id ? 'Copiado' : 'Copiar link'}
+                            </button>
+                          </>
+                        )}
+                        {r.tiene_archivo && (
+                          <button
+                            type="button"
+                            onClick={() => openAuthenticatedFile(`/api/estrategias-roi/recursos/${r.id}/archivo`, { filename: r.archivo_nombre || 'recurso' })}
+                            className="text-emerald-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                          >
+                            <Download size={12} /> Archivo
+                          </button>
+                        )}
+                      </div>
+                      {canManage && (
+                        <button type="button" onClick={() => handleDelete(r.id)} className="text-rose-500 hover:text-rose-700">
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+          {filteredItems.length === 0 && (
+            <div className="bg-white dark:bg-[#121a29] p-10 rounded-xl border text-center text-slate-400 text-sm">
+              Aún no hay recursos cargados en esta categoría o proyecto. Usa "+ Agregar Recurso" para subir brochures, planos, speechs o videos.
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {items.map(r => (
+        {filteredItems.map(r => (
           <div key={r.id} className="bg-white dark:bg-[#121a29] p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  {r.categoria}
+                  {CATS.find(c => c.id === r.categoria)?.label || r.categoria}
                 </span>
                 {r.proyecto && <span className="text-xs text-slate-500 font-medium">{r.proyecto}</span>}
               </div>
               <h3 className="font-bold text-sm mt-2">{r.titulo}</h3>
-              {r.descripcion && <p className="text-xs text-slate-500 mt-1">{r.descripcion}</p>}
+              {r.descripcion && <p className="text-xs text-slate-500 mt-1 whitespace-pre-line">{r.descripcion}</p>}
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t text-xs">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 {r.url && (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => { setActiveSlide(r); setPresentationMode(true) }}
+                      className="text-violet-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Monitor size={12} /> Proyectar
+                    </button>
                     <a href={r.url} target="_blank" rel="noreferrer" className="text-indigo-700 font-semibold hover:underline flex items-center gap-1">
                       <ExternalLink size={12} /> Abrir
                     </a>
@@ -137,12 +257,74 @@ export default function RecursosComerciales() {
             </div>
           </div>
         ))}
-        {items.length === 0 && (
+        {filteredItems.length === 0 && (
           <div className="col-span-full bg-white dark:bg-[#121a29] p-10 rounded-xl border text-center text-slate-400 text-sm">
             Aún no hay recursos cargados en esta categoría. Usa "+ Agregar Recurso" para subir brochures, planos o videos.
           </div>
         )}
       </div>
+      )}
+
+      {/* Modo Presentación limpio para reuniones por Zoom / Meet */}
+      {presentationMode && (
+        <div className="fixed inset-0 z-[70] bg-slate-950 text-white flex flex-col">
+          <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900">
+            <div className="flex items-center gap-3">
+              <Monitor size={18} className="text-indigo-400" />
+              <div>
+                <div className="text-sm font-bold">{activeSlide?.titulo || 'Modo Presentación Comercial'}</div>
+                <div className="text-[11px] text-slate-400">{activeSlide?.proyecto || 'Palma del Río Inmobiliaria'} · Sin menú interno para compartir pantalla</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={activeSlide?.id || ''}
+                onChange={e => setActiveSlide(filteredItems.find(x => String(x.id) === e.target.value) || null)}
+                className="h-8 text-xs rounded bg-slate-800 border border-slate-700 px-2 text-white max-w-[240px]"
+              >
+                {filteredItems.map(r => (
+                  <option key={r.id} value={r.id}>{r.proyecto ? `[${r.proyecto}] ` : ''}{r.titulo}</option>
+                ))}
+              </select>
+              <Button size="sm" variant="ghost" className="text-white hover:bg-slate-800" onClick={() => setPresentationMode(false)}>
+                <X size={16} className="mr-1" /> Salir
+              </Button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-auto p-4 flex items-center justify-center">
+            {!activeSlide ? (
+              <p className="text-slate-400 text-sm">Selecciona un recurso del listado superior para proyectarlo.</p>
+            ) : activeSlide.url ? (
+              <div className="w-full h-full flex flex-col gap-3">
+                <iframe
+                  title={activeSlide.titulo}
+                  src={activeSlide.url}
+                  className="w-full flex-1 rounded-xl border border-slate-800 bg-white min-h-[75vh]"
+                />
+                <div className="text-xs text-slate-400 flex items-center justify-between">
+                  <span>{activeSlide.descripcion || ''}</span>
+                  <a href={activeSlide.url} target="_blank" rel="noreferrer" className="text-indigo-400 underline">Abrir enlace directo en nueva pestaña</a>
+                </div>
+              </div>
+            ) : (
+              <div className="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+                <h2 className="text-xl font-bold">{activeSlide.titulo}</h2>
+                {activeSlide.descripcion && (
+                  <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">{activeSlide.descripcion}</p>
+                )}
+                {activeSlide.tiene_archivo && (
+                  <Button
+                    onClick={() => openAuthenticatedFile(`/api/estrategias-roi/recursos/${activeSlide.id}/archivo`, { filename: activeSlide.archivo_nombre || 'recurso' })}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    <Download size={14} className="mr-1.5" /> Abrir Archivo Adjunto ({activeSlide.archivo_nombre})
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {showModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">

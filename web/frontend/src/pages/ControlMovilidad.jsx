@@ -3,6 +3,7 @@ import { Car, Plus, RefreshCw, Download, CheckCircle, Truck, Clock, XCircle, Map
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import useAuthStore from '@/store/authStore'
+import useCopyProtection from '@/hooks/useCopyProtection'
 import { hasPermission } from '@/lib/permissions'
 import api from '@/lib/api'
 
@@ -16,6 +17,7 @@ const ESTADOS = [
 
 export default function ControlMovilidad() {
   const { user } = useAuthStore()
+  useCopyProtection(user?.role === 'asesor', 'control_movilidad')
   const isManager = user?.role === 'admin' || user?.role === 'supervisor' || hasPermission(user, 'movilidad.manage')
   const canExport = user?.role !== 'asesor' && (user?.role === 'admin' || user?.role === 'supervisor' || hasPermission(user, 'reportes.export'))
 
@@ -125,7 +127,7 @@ export default function ControlMovilidad() {
   }
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-5">
+    <div className="p-3 sm:p-6 max-w-[1600px] mx-auto space-y-5">
       <div className="bg-white dark:bg-[#121a29] p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="p-2.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -281,12 +283,12 @@ export default function ControlMovilidad() {
       {/* Modal Crear Solicitud (Formato de Lady) */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={handleCreate} className="bg-white dark:bg-[#121a29] rounded-2xl max-w-lg w-full p-5 space-y-3 shadow-xl border">
+          <form onSubmit={handleCreate} className="bg-white dark:bg-[#121a29] rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-3 shadow-xl border">
             <div className="flex justify-between items-center border-b pb-2">
               <h2 className="font-bold text-base">Solicitar Movilidad (Formato Visita a Proyecto)</h2>
               <button type="button" onClick={() => setShowModal(false)}><XCircle size={18} className="text-slate-400" /></button>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Proyecto *</label>
                 <input
@@ -312,7 +314,7 @@ export default function ControlMovilidad() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Nombre Cliente *</label>
                 <Input required value={form.cliente_nombre} onChange={e => setForm(p => ({ ...p, cliente_nombre: e.target.value }))} className="mt-1 h-9" />
@@ -351,7 +353,7 @@ export default function ControlMovilidad() {
       {/* Modal Gestionar Unidad / Chofer */}
       {editingItem && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={handleUpdateUnit} className="bg-white dark:bg-[#121a29] rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl border">
+          <form onSubmit={handleUpdateUnit} className="bg-white dark:bg-[#121a29] rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-3 shadow-xl border">
             <h2 className="font-bold text-base border-b pb-2">Gestionar Movilidad #{editingItem.id}</h2>
             <div>
               <label className="text-xs font-semibold">Estado</label>
@@ -359,7 +361,7 @@ export default function ControlMovilidad() {
                 {ESTADOS.map(es => <option key={es.id} value={es.id}>{es.label}</option>)}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Tipo Unidad</label>
                 <select value={editForm.tipo_unidad} onChange={e => setEditForm(p => ({ ...p, tipo_unidad: e.target.value }))} className="w-full mt-1 text-sm border rounded-md px-2.5 py-2">

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { Scale, CheckCircle, AlertTriangle, FileText, Eye, RefreshCw, ExternalLink } from 'lucide-react'
+import { Scale, CheckCircle, AlertTriangle, FileText, Eye, RefreshCw, ExternalLink, Download, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import useAuthStore from '@/store/authStore'
@@ -28,6 +28,8 @@ export default function BandejaLegal() {
   const [leadDocs, setLeadDocs] = useState(null)
   const [obsText, setObsText] = useState('')
   const [msg, setMsg] = useState('')
+  const [uploadingContrato, setUploadingContrato] = useState(false)
+  const [downloadingZip, setDownloadingZip] = useState(false)
 
   const loadList = useCallback(async () => {
     setLoading(true)
@@ -82,8 +84,45 @@ export default function BandejaLegal() {
     }
   }
 
+  const handleUploadContratoDefinitivo = async (file) => {
+    if (!file || !selectedLead) return
+    setUploadingContrato(true)
+    setMsg('')
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await api.post(`/api/documentos-legal/bandeja/${selectedLead}/subir-contrato-definitivo`, fd)
+      setMsg(res.data?.message || 'Contrato definitivo cargado al expediente.')
+      await openLeadDocs(selectedLead)
+      loadList()
+    } catch (err) {
+      setMsg(err?.response?.data?.detail || 'No se pudo subir el contrato definitivo')
+    } finally {
+      setUploadingContrato(false)
+    }
+  }
+
+  const handleDownloadBackupZip = async () => {
+    setDownloadingZip(true)
+    try {
+      const res = await api.get('/api/documentos-legal/respaldo-zip', { responseType: 'blob' })
+      const url = window.URL.createObjectURL(new Blob([res.data]))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `respaldo_documental_${new Date().toISOString().slice(0, 10)}.zip`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      setMsg(err?.response?.data?.detail || 'No se pudo generar el respaldo ZIP')
+    } finally {
+      setDownloadingZip(false)
+    }
+  }
+
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-5">
+    <div className="p-3 sm:p-6 max-w-[1600px] mx-auto space-y-5">
       <div className="bg-white dark:bg-[#121a29] p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -98,9 +137,14 @@ export default function BandejaLegal() {
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={loadList}>
-          <RefreshCw size={14} className="mr-1.5" /> Actualizar
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handleDownloadBackupZip} disabled={downloadingZip}>
+            <Download size={14} className="mr-1.5" /> {downloadingZip ? 'Generando ZIP...' : 'Respaldo Carpetas (.ZIP)'}
+          </Button>
+          <Button variant="outline" size="sm" onClick={loadList}>
+            <RefreshCw size={14} className="mr-1.5" /> Actualizar
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -164,6 +208,9 @@ export default function BandejaLegal() {
                   <span className={`px-2 py-0.5 text-xs font-semibold rounded-full border ${BADGES[it.legal_estado] || BADGES.sin_enviar}`}>
                     {(it.legal_estado || 'sin_enviar').replace('_', ' ').toUpperCase()}
                   </span>
+                  {it.contrato_definitivo_codigo && (
+                    <div className="text-[10px] font-mono text-emerald-700 mt-0.5">{it.contrato_definitivo_codigo}</div>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-right space-x-2">
                   <Button size="sm" variant="outline" onClick={() => openLeadDocs(it.lead_id)}>
@@ -213,8 +260,41 @@ export default function BandejaLegal() {
               </div>
             </div>
 
+            {leadDocs.contrato_definitivo && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
+                <div className="text-xs">
+                  <div className="font-bold text-emerald-900">Contrato Definitivo Emitido</div>
+                  <div className="text-emerald-700 font-mono">{leadDocs.contrato_definitivo.codigo_correlativo || ''} · {leadDocs.contrato_definitivo.nombre_archivo}</div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openAuthenticatedFile(`/api/documentos-legal/archivo/${leadDocs.contrato_definitivo.id}`, { filename: leadDocs.contrato_definitivo.nombre_archivo })}
+                >
+                  <Download size={13} className="mr-1" /> Descargar
+                </Button>
+              </div>
+            )}
+
             {canReview && (
               <div className="border-t pt-3 space-y-3">
+                <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="text-xs">
+                    <div className="font-bold text-indigo-950">Cargar Contrato Definitivo (Sebastián / Legal)</div>
+                    <div className="text-indigo-700">Sube el contrato validado para que el asesor lo descargue e imprima desde el lead.</div>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer shrink-0">
+                    <Upload size={13} />
+                    <span>{uploadingContrato ? 'Subiendo...' : (leadDocs.contrato_definitivo ? 'Reemplazar Contrato' : 'Subir Contrato Definitivo')}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx,.png,.jpg"
+                      className="hidden"
+                      onChange={e => handleUploadContratoDefinitivo(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+
                 <label className="text-xs font-semibold block">Observaciones / Comentarios de Legal (Sebastián)</label>
                 <textarea
                   value={obsText}

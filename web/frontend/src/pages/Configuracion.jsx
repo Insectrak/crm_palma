@@ -23,13 +23,13 @@ import { cn } from '@/lib/utils'
 // que la barra lateral quede escaneable (patrón patrón de configuración profesional
 // Business Suite "Más herramientas").
 const CATEGORIES = [
-  { id: 'empresa',      label: 'Empresa',         icon: Building },
-  { id: 'equipo',       label: 'Equipo',          icon: Users },
+  { id: 'empresa', label: 'Empresa', icon: Building },
+  { id: 'equipo', label: 'Equipo', icon: Users },
   // 'Pipeline' → 'Embudo de ventas' (UAT v3.1): el termino tecnico no era
   // claro para usuarios no-tech. "Embudo de ventas" es estandar en CRM.
-  { id: 'pipeline',     label: 'Embudo de ventas', icon: Tag },
-  { id: 'comunicacion', label: 'Comunicación',    icon: MessageSquare },
-  { id: 'cuenta',       label: 'Mi cuenta',       icon: Lock },
+  { id: 'pipeline', label: 'Embudo de ventas', icon: Tag },
+  { id: 'comunicacion', label: 'Comunicación', icon: MessageSquare },
+  { id: 'cuenta', label: 'Mi cuenta', icon: Lock },
 ]
 
 // Tabs — cada una referencia una categoría vía `group`. La descripción
@@ -37,37 +37,37 @@ const CATEGORIES = [
 // configuración profesional: título + subtítulo que describe el ámbito).
 const TABS = [
   // Empresa
-  { id: 'general',   group: 'empresa',      label: 'General',          icon: Settings,      roles: ['admin', 'supervisor'], description: 'Estado de los servicios e información general del sistema.' },
-  { id: 'marca',     group: 'empresa',      label: 'Marca',            icon: Palette,       roles: ['admin'],               description: 'Logotipo, favicon, nombre comercial y colores del CRM.' },
-  { id: 'sedes',     group: 'empresa',      label: 'Sedes',            icon: MapPin,        roles: ['admin'],               description: 'Ubicaciones de servicio (multi-sede). Cada lead puede asignarse a una sede.' },
+  { id: 'general', group: 'empresa', label: 'General', icon: Settings, roles: ['admin', 'supervisor'], description: 'Estado de los servicios e información general del sistema.' },
+  { id: 'marca', group: 'empresa', label: 'Marca', icon: Palette, roles: ['admin'], description: 'Logotipo, favicon, nombre comercial y colores del CRM.' },
+  { id: 'sedes', group: 'empresa', label: 'Sedes', icon: MapPin, roles: ['admin'], description: 'Ubicaciones de servicio (multi-sede). Cada lead puede asignarse a una sede.' },
   // Equipo
-  { id: 'usuarios',  group: 'equipo',       label: 'Usuarios',         icon: Users,         roles: ['admin'],               description: 'Cuentas, roles y accesos del equipo.' },
-  { id: 'roles',     group: 'equipo',       label: 'Roles y permisos', icon: ShieldCheck,   roles: ['admin'],               description: 'Define qué módulos puede ver cada rol del CRM. Soporta roles built-in (admin/supervisor/asesor) y customs para equipos como marketing.' },
-  { id: 'sharing_rules', group: 'equipo',   label: 'Vistas compartidas', icon: GitMerge,    roles: ['admin'],               description: 'Define qué leads ve cada rol personalizado según criterios (fuente, estado, sede, proveedor). Patrón reglas de visibilidad profesionales.' },
-  { id: 'auditoria',  group: 'equipo',      label: 'Auditoría',        icon: Shield,        roles: ['admin'],               description: 'Quién cambió permisos o roles, cuándo, desde qué IP. Trazabilidad para cumplimiento Ley 29733 PE.' },
-  { id: 'equipos',   group: 'equipo',       label: 'Equipos',          icon: UserCheck,     roles: ['admin', 'supervisor'], description: 'Agrupación de asesores bajo cada supervisor.' },
-  { id: 'panel_jefatura', group: 'equipo',  label: 'Acceso Panel Jefatura', icon: LayoutDashboard, roles: ['admin'],         description: 'Designa qué supervisores individuales tienen acceso al Panel de Control de Jefatura y Supervisión.' },
+  { id: 'usuarios', group: 'equipo', label: 'Usuarios', icon: Users, roles: ['admin'], description: 'Cuentas, roles y accesos del equipo.' },
+  { id: 'roles', group: 'equipo', label: 'Roles y permisos', icon: ShieldCheck, roles: ['admin'], description: 'Define qué módulos puede ver cada rol del CRM. Soporta roles built-in (admin/supervisor/asesor) y customs para equipos como marketing.' },
+  { id: 'sharing_rules', group: 'equipo', label: 'Vistas compartidas', icon: GitMerge, roles: ['admin'], description: 'Define qué leads ve cada rol personalizado según criterios (fuente, estado, sede, proveedor). Patrón reglas de visibilidad profesionales.' },
+  { id: 'auditoria', group: 'equipo', label: 'Auditoría', icon: Shield, roles: ['admin'], description: 'Quién cambió permisos o roles, cuándo, desde qué IP. Trazabilidad para cumplimiento Ley 29733 PE.' },
+  { id: 'equipos', group: 'equipo', label: 'Equipos', icon: UserCheck, roles: ['admin', 'supervisor'], description: 'Agrupación de asesores bajo cada supervisor.' },
+  { id: 'panel_jefatura', group: 'equipo', label: 'Acceso Panel Jefatura', icon: LayoutDashboard, roles: ['admin'], description: 'Designa qué supervisores individuales tienen acceso al Panel de Control de Jefatura y Supervisión.' },
   // Pipeline
-  { id: 'estados',   group: 'pipeline',     label: 'Estados',          icon: Tag,           roles: ['admin', 'supervisor'], description: 'Estados configurables del ciclo de venta.' },
-  { id: 'automatizaciones', group: 'pipeline', label: 'Automatización de estados', icon: Zap, roles: ['admin'],               description: 'Reglas automáticas de cambio de estado por llamadas, WhatsApp o tiempo transcurrido.' },
-  { id: 'calidad',   group: 'pipeline',     label: 'Calidad',          icon: Thermometer,   roles: ['admin'],               description: 'Clasificación de calidad de los leads.' },
-  { id: 'fuentes',   group: 'pipeline',     label: 'Fuentes',          icon: Globe,         roles: ['admin', 'supervisor'], description: 'Orígenes de captación (Meta, TikTok, referidos, etc).' },
-  { id: 'campanas',  group: 'pipeline',     label: 'Campañas',         icon: Megaphone,     roles: ['admin', 'supervisor'], description: 'Campañas de marketing asociadas a los leads.' },
-  { id: 'etiquetas', group: 'pipeline',     label: 'Etiquetas',        icon: Tags,          roles: ['admin', 'supervisor'], description: 'Tags personalizados para clasificar leads.' },
-  { id: 'duplicados', group: 'pipeline',    label: 'Duplicados',       icon: GitMerge,      roles: ['admin'],               description: 'Detecta y fusiona leads duplicados (mismo teléfono). Preserva historial vía audit log.' },
+  { id: 'estados', group: 'pipeline', label: 'Estados', icon: Tag, roles: ['admin', 'supervisor'], description: 'Estados configurables del ciclo de venta.' },
+  { id: 'automatizaciones', group: 'pipeline', label: 'Automatización de estados', icon: Zap, roles: ['admin'], description: 'Reglas automáticas de cambio de estado por llamadas, WhatsApp o tiempo transcurrido.' },
+  { id: 'calidad', group: 'pipeline', label: 'Calidad', icon: Thermometer, roles: ['admin'], description: 'Clasificación de calidad de los leads.' },
+  { id: 'fuentes', group: 'pipeline', label: 'Fuentes', icon: Globe, roles: ['admin'], description: 'Glosario cerrado oficial de orígenes (solo Marketing / Gerencia Comercial).' },
+  { id: 'campanas', group: 'pipeline', label: 'Campañas', icon: Megaphone, roles: ['admin', 'supervisor'], description: 'Campañas de marketing asociadas a los leads.' },
+  { id: 'etiquetas', group: 'pipeline', label: 'Etiquetas', icon: Tags, roles: ['admin', 'supervisor'], description: 'Tags personalizados para clasificar leads.' },
+  { id: 'duplicados', group: 'pipeline', label: 'Duplicados', icon: GitMerge, roles: ['admin'], description: 'Detecta y fusiona leads duplicados (mismo teléfono). Preserva historial vía audit log.' },
   // Comunicación
-  { id: 'contactos', group: 'comunicacion', label: 'Contactos',        icon: MessageSquare, roles: ['admin', 'supervisor'], description: 'Tipos de contacto y resultados de seguimiento.' },
-  { id: 'cita_estados', group: 'comunicacion', label: 'Estados de cita', icon: Calendar,    roles: ['admin', 'supervisor'], description: 'Estados de las citas (Pendiente, Completada, Reprogramada, ...).' },
-  { id: 'chips',     group: 'comunicacion', label: 'Categorías Chat',  icon: Wand2,         roles: ['admin'],               description: 'Sugerencias rápidas para conversaciones con leads.' },
-  { id: 'ia',        group: 'comunicacion', label: 'IA Clasificador',  icon: Bot,           roles: ['admin'],               description: 'Ajusta cómo la IA clasifica los chats entrantes de WhatsApp.' },
-  { id: 'push',      group: 'comunicacion', label: 'Notificaciones',   icon: Phone,         roles: ['admin'],               description: 'Templates editables de las notificaciones push que reciben los asesores.' },
-  { id: 'sla',       group: 'comunicacion', label: 'Reglas SLA y Venc.', icon: Clock,       roles: ['admin'],               description: 'Alertas escalonadas (Inmediata, 30m, 2h, 24h) y vigencia automática de separaciones (7 días).' },
-  { id: 'innosoft',  group: 'empresa',      label: 'Conector Innosoft', icon: Server,       roles: ['admin'],               description: 'Integración administrativa / contable con Innosoft ERP y log de envíos.' },
-  { id: 'movil',     group: 'comunicacion', label: 'Sincronización móvil', icon: RefreshCw, roles: ['admin'],               description: 'Frecuencia con que la app móvil sube el registro de llamadas al CRM.' },
-  { id: 'correo',    group: 'comunicacion', label: 'Correo',           icon: Mail,          roles: ['admin'],               description: 'Servidor SMTP para invitaciones y alertas.' },
+  { id: 'contactos', group: 'comunicacion', label: 'Contactos', icon: MessageSquare, roles: ['admin', 'supervisor'], description: 'Tipos de contacto y resultados de seguimiento.' },
+  { id: 'cita_estados', group: 'comunicacion', label: 'Estados de cita', icon: Calendar, roles: ['admin', 'supervisor'], description: 'Estados de las citas (Pendiente, Completada, Reprogramada, ...).' },
+  { id: 'chips', group: 'comunicacion', label: 'Categorías Chat', icon: Wand2, roles: ['admin'], description: 'Sugerencias rápidas para conversaciones con leads.' },
+  { id: 'ia', group: 'comunicacion', label: 'IA Clasificador', icon: Bot, roles: ['admin'], description: 'Ajusta cómo la IA clasifica los chats entrantes de WhatsApp.' },
+  { id: 'push', group: 'comunicacion', label: 'Notificaciones', icon: Phone, roles: ['admin'], description: 'Templates editables de las notificaciones push que reciben los asesores.' },
+  { id: 'sla', group: 'comunicacion', label: 'Reglas SLA y Venc.', icon: Clock, roles: ['admin'], description: 'Alertas escalonadas (Inmediata, 30m, 2h, 24h) y vigencia automática de separaciones (7 días).' },
+  { id: 'innosoft', group: 'empresa', label: 'Conector Innosoft', icon: Server, roles: ['admin'], description: 'Integración administrativa / contable con Innosoft ERP y log de envíos.' },
+  { id: 'movil', group: 'comunicacion', label: 'Sincronización móvil', icon: RefreshCw, roles: ['admin'], description: 'Frecuencia con que la app móvil sube el registro de llamadas al CRM.' },
+  { id: 'correo', group: 'comunicacion', label: 'Correo', icon: Mail, roles: ['admin'], description: 'Servidor SMTP para invitaciones y alertas.' },
   // Mi cuenta
-  { id: 'mis_notifs', group: 'cuenta',     label: 'Mis notificaciones', icon: BellRing,                                       description: 'Tu horario silencioso personal y qué tipos de push quieres recibir.' },
-  { id: 'seguridad', group: 'cuenta',       label: 'Seguridad',        icon: Lock,                                          description: 'Contraseña y seguridad de tu cuenta.' },
+  { id: 'mis_notifs', group: 'cuenta', label: 'Mis notificaciones', icon: BellRing, description: 'Tu horario silencioso personal y qué tipos de push quieres recibir.' },
+  { id: 'seguridad', group: 'cuenta', label: 'Seguridad', icon: Lock, description: 'Contraseña y seguridad de tu cuenta.' },
 ]
 
 // Servicios del sistema a verificar
@@ -100,9 +100,8 @@ function MsgBox({ msg }) {
   if (!msg) return null
   const isOk = msg.tipo === 'ok'
   return (
-    <div className={`rounded-lg p-3 text-sm flex items-center gap-2 ${
-      isOk ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-700'
-    }`}>
+    <div className={`rounded-lg p-3 text-sm flex items-center gap-2 ${isOk ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-700'
+      }`}>
       {isOk ? <CheckCircle size={15} /> : <XCircle size={15} />}
       {msg.texto}
     </div>
@@ -145,7 +144,7 @@ function EstadosManager({
     setLoading(true)
     api.get(baseEndpoint)
       .then(r => setEstados(r.data || []))
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoading(false))
   }
 
@@ -738,7 +737,7 @@ function TagsManager() {
     setLoading(true)
     api.get('/api/tags')
       .then(r => setTags(r.data || []))
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoading(false))
   }
 
@@ -1052,7 +1051,7 @@ function EquiposManager() {
         <div className={`rounded-lg p-3 text-sm flex items-center gap-2 ${msg.ok
           ? 'bg-green-50 border border-green-200 text-green-800'
           : 'bg-red-50 border border-red-200 text-red-700'
-        }`}>
+          }`}>
           {msg.ok ? <CheckCircle size={14} /> : <XCircle size={14} />}
           {msg.text}
         </div>
@@ -1259,73 +1258,72 @@ function EquiposManager() {
                   Mover o quitar asesores del equipo ({teamAsesores.length})
                 </button>
                 {expandedTeams[supervisor.id] && (
-                <div className="divide-y divide-gray-50 bg-gray-50/30">
-                  {teamAsesores.map(e => {
-                    // Valor centinela reservado para la opcion "Quitar del
-                    // equipo". Usamos un string que no puede colisionar con
-                    // un UUID real de supervisor. Cuando se confirma con
-                    // este valor, llamamos al handler de remove en lugar
-                    // del de assign.
-                    const REMOVE_VALUE = '__sin-equipo__'
-                    const selected = pendingMoves[e.asesor_id] || ''
-                    return (
-                    <div key={e.asesor_id} className="flex items-center gap-3 px-4 py-2 hover:bg-white">
-                      <span className="flex-1 text-sm text-gray-700 truncate">{e.asesor_nombre}</span>
-                      <select
-                        value={selected}
-                        onChange={ev => setPendingMoves(p => ({ ...p, [e.asesor_id]: ev.target.value }))}
-                        className="text-xs border border-gray-200 rounded-lg px-2 py-1 text-gray-600 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
-                      >
-                        <option value="">Cambiar equipo...</option>
-                        {allSupervisores.filter(s => s.id !== supervisor.id).map(s => (
-                          <option key={s.id} value={s.id}>Mover a {fullName(s)}</option>
-                        ))}
-                        {/* Separador visual + accion destructiva al final.
+                  <div className="divide-y divide-gray-50 bg-gray-50/30">
+                    {teamAsesores.map(e => {
+                      // Valor centinela reservado para la opcion "Quitar del
+                      // equipo". Usamos un string que no puede colisionar con
+                      // un UUID real de supervisor. Cuando se confirma con
+                      // este valor, llamamos al handler de remove en lugar
+                      // del de assign.
+                      const REMOVE_VALUE = '__sin-equipo__'
+                      const selected = pendingMoves[e.asesor_id] || ''
+                      return (
+                        <div key={e.asesor_id} className="flex items-center gap-3 px-4 py-2 hover:bg-white">
+                          <span className="flex-1 text-sm text-gray-700 truncate">{e.asesor_nombre}</span>
+                          <select
+                            value={selected}
+                            onChange={ev => setPendingMoves(p => ({ ...p, [e.asesor_id]: ev.target.value }))}
+                            className="text-xs border border-gray-200 rounded-lg px-2 py-1 text-gray-600 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+                          >
+                            <option value="">Cambiar equipo...</option>
+                            {allSupervisores.filter(s => s.id !== supervisor.id).map(s => (
+                              <option key={s.id} value={s.id}>Mover a {fullName(s)}</option>
+                            ))}
+                            {/* Separador visual + accion destructiva al final.
                             Patron de UX para acciones de remover/destruir:
                             visualmente separadas de las acciones de mover. */}
-                        <option disabled>──────────</option>
-                        <option value={REMOVE_VALUE}>Quitar del equipo (sin supervisor)</option>
-                      </select>
+                            <option disabled>──────────</option>
+                            <option value={REMOVE_VALUE}>Quitar del equipo (sin supervisor)</option>
+                          </select>
 
-                      {selected && (
-                        <button
-                          onClick={() => {
-                            if (selected === REMOVE_VALUE) {
-                              // Confirma + DELETE /api/equipos/{asesorId}.
-                              // El modal de confirmacion lo dispara el propio
-                              // handler para evitar quitar por accidente.
-                              handleRemove(e.asesor_id, e.asesor_nombre)
-                            } else {
-                              handleAssign(e.asesor_id, selected)
-                            }
-                          }}
-                          disabled={saving === e.asesor_id}
-                          title={selected === REMOVE_VALUE ? 'Confirmar quitar del equipo' : 'Confirmar movimiento'}
-                          className={`p-1 rounded text-white disabled:opacity-50 shrink-0 ${
-                            selected === REMOVE_VALUE
-                              ? 'bg-red-500 hover:bg-red-600'
-                              : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)]'
-                          }`}
-                        >
-                          {saving === e.asesor_id ? <Loader size={12} className="animate-spin" /> : <Check size={12} />}
-                        </button>
-                      )}
+                          {selected && (
+                            <button
+                              onClick={() => {
+                                if (selected === REMOVE_VALUE) {
+                                  // Confirma + DELETE /api/equipos/{asesorId}.
+                                  // El modal de confirmacion lo dispara el propio
+                                  // handler para evitar quitar por accidente.
+                                  handleRemove(e.asesor_id, e.asesor_nombre)
+                                } else {
+                                  handleAssign(e.asesor_id, selected)
+                                }
+                              }}
+                              disabled={saving === e.asesor_id}
+                              title={selected === REMOVE_VALUE ? 'Confirmar quitar del equipo' : 'Confirmar movimiento'}
+                              className={`p-1 rounded text-white disabled:opacity-50 shrink-0 ${selected === REMOVE_VALUE
+                                  ? 'bg-red-500 hover:bg-red-600'
+                                  : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)]'
+                                }`}
+                            >
+                              {saving === e.asesor_id ? <Loader size={12} className="animate-spin" /> : <Check size={12} />}
+                            </button>
+                          )}
 
-                      {/* Atajo rápido (queda como secundario). El flujo
+                          {/* Atajo rápido (queda como secundario). El flujo
                           principal ahora es por el dropdown — este boton X
                           se mantiene para usuarios que ya lo conocen. */}
-                      <button
-                        onClick={() => handleRemove(e.asesor_id, e.asesor_nombre)}
-                        disabled={saving === e.asesor_id}
-                        title="Quitar del equipo (atajo)"
-                        className="p-1 rounded hover:bg-red-50 text-gray-300 hover:text-red-400 disabled:opacity-50 shrink-0"
-                      >
-                        <XIcon size={12} />
-                      </button>
-                    </div>
-                    )
-                  })}
-                </div>
+                          <button
+                            onClick={() => handleRemove(e.asesor_id, e.asesor_nombre)}
+                            disabled={saving === e.asesor_id}
+                            title="Quitar del equipo (atajo)"
+                            className="p-1 rounded hover:bg-red-50 text-gray-300 hover:text-red-400 disabled:opacity-50 shrink-0"
+                          >
+                            <XIcon size={12} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
                 )}
               </div>
             )}
@@ -1441,7 +1439,7 @@ function CatalogoList({ title, description, endpoint, reorderEndpoint, hasIcon }
     setLoading(true)
     api.get(endpoint)
       .then(r => setItems(r.data || []))
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoading(false))
   }
   useEffect(() => { load() }, [])
@@ -1665,7 +1663,7 @@ function CatalogoList({ title, description, endpoint, reorderEndpoint, hasIcon }
 function FuentesManager() {
   const [fuentesList, setFuentesList] = useState([])
   useEffect(() => {
-    api.get('/api/fuentes').then(r => setFuentesList(Array.isArray(r.data) ? r.data : [])).catch(() => {})
+    api.get('/api/fuentes').then(r => setFuentesList(Array.isArray(r.data) ? r.data : [])).catch(() => { })
   }, [])
   return (
     <div className="space-y-6">
@@ -1715,7 +1713,7 @@ function ContactPermissionsPanel() {
   useEffect(() => {
     api.get('/api/settings/contact-permissions')
       .then(res => setPerms(res.data))
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoading(false))
   }, [])
 
@@ -1773,10 +1771,10 @@ function ContactPermissionsPanel() {
 
 /** Personalización de marca: logo, nombre y colores */
 function MarcaManager() {
-  const brand        = useBrandStore((s) => s.brand)
+  const brand = useBrandStore((s) => s.brand)
   const setBrandLocal = useBrandStore((s) => s.setBrandLocal)
-  const saveBrand    = useBrandStore((s) => s.saveBrand)
-  const loadBrand    = useBrandStore((s) => s.loadBrand)
+  const saveBrand = useBrandStore((s) => s.saveBrand)
+  const loadBrand = useBrandStore((s) => s.loadBrand)
 
   const [draft, setDraft] = useState(brand)
   const [saving, setSaving] = useState(false)
@@ -1969,10 +1967,10 @@ function MarcaManager() {
         <label className="block text-sm font-medium text-gray-700 mb-2">Colores de marca</label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {[
-            { key: 'primary_color', label: 'Color principal',     desc: 'Botones, enlaces y acentos' },
-            { key: 'primary_hover', label: 'Color hover',         desc: 'Estado hover de botones' },
-            { key: 'sidebar_bg',    label: 'Fondo del sidebar',   desc: 'Color de la barra lateral' },
-            { key: 'accent_color',  label: 'Color de acento',     desc: 'Detalles y badges' },
+            { key: 'primary_color', label: 'Color principal', desc: 'Botones, enlaces y acentos' },
+            { key: 'primary_hover', label: 'Color hover', desc: 'Estado hover de botones' },
+            { key: 'sidebar_bg', label: 'Fondo del sidebar', desc: 'Color de la barra lateral' },
+            { key: 'accent_color', label: 'Color de acento', desc: 'Detalles y badges' },
           ].map(({ key, label, desc }) => (
             <div key={key} className="border border-gray-100 rounded-xl p-3 flex items-center gap-3">
               <input
@@ -2144,8 +2142,8 @@ function WhatsAppDiagnostics() {
   }
 
   const { stats, config } = data
-  const babas       = data.babas || []
-  const babasCount  = data.babas_count || 0
+  const babas = data.babas || []
+  const babasCount = data.babas_count || 0
   const babasActive = babas.filter(b => b.activo).length
   const babasDefault = babas.find(b => b.is_default)
   const lastInbound = stats.last_inbound_at ? new Date(stats.last_inbound_at) : null
@@ -2175,7 +2173,7 @@ function WhatsAppDiagnostics() {
   //    (configurarlos en la UI editando la WABA).
   // 3. Si no hay WABAs en DB: chequear env vars. Si estan -> ok modo
   //    legacy. Si no -> rojo, falta todo.
-  const hasUiWaba   = babasCount > 0
+  const hasUiWaba = babasCount > 0
   const activeBabas = babas.filter(b => b.activo)
   const babasFullyConfigured = activeBabas.length > 0 && activeBabas.every(
     b => b.has_verify_token && b.has_app_secret
@@ -2236,8 +2234,8 @@ function WhatsAppDiagnostics() {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Tile label="Últimos 5 min" value={stats.inbound_5min} hint="entrantes" />
-        <Tile label="Última hora"   value={stats.inbound_1h}   hint="entrantes" />
-        <Tile label="Últimas 24h"   value={stats.inbound_24h}  hint="entrantes" />
+        <Tile label="Última hora" value={stats.inbound_1h} hint="entrantes" />
+        <Tile label="Últimas 24h" value={stats.inbound_24h} hint="entrantes" />
         <Tile label="Salientes 24h" value={stats.outbound_24h} hint="enviados" />
       </div>
 
@@ -2295,8 +2293,8 @@ function WhatsAppDiagnostics() {
             {babasFullyConfigured
               ? <CheckCircle size={12} className="text-green-600" />
               : babasPartial
-                ? <XCircle    size={12} className="text-amber-500" />
-                : <XCircle    size={12} className="text-red-500" />}
+                ? <XCircle size={12} className="text-amber-500" />
+                : <XCircle size={12} className="text-red-500" />}
             <span className={babasFullyConfigured ? 'text-gray-700' : babasPartial ? 'text-amber-700' : 'text-red-700'}>
               {hasUiWaba
                 ? babasActive + ' de ' + babasCount + ' cuenta' + (babasCount !== 1 ? 's' : '') + ' WABA activa' + (babasActive !== 1 ? 's' : '')
@@ -2941,7 +2939,7 @@ function ChipsLabelsManager() {
                 {rows.map(row => {
                   const curLabel = getValue(row, 'label')
                   const curColor = getValue(row, 'color_hex')
-                  const curIcon  = getValue(row, 'icon_name')
+                  const curIcon = getValue(row, 'icon_name')
                   const curActivo = getValue(row, 'activo')
                   const dirty = isDirty(row.id)
                   const isSaving = !!saving[row.id]
@@ -3360,9 +3358,8 @@ function WaBabasManager({ onChange } = {}) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {babas.map(b => (
-            <div key={b.id} className={`rounded-xl border p-4 ${
-              b.is_default ? 'border-amber-300 bg-amber-50/40' : 'border-gray-200 bg-white'
-            }`}>
+            <div key={b.id} className={`rounded-xl border p-4 ${b.is_default ? 'border-amber-300 bg-amber-50/40' : 'border-gray-200 bg-white'
+              }`}>
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -3375,11 +3372,10 @@ function WaBabasManager({ onChange } = {}) {
                         <Star size={9} /> DEFAULT
                       </span>
                     )}
-                    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      b.activo
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${b.activo
                         ? 'bg-green-50 text-green-700 border border-green-200'
                         : 'bg-gray-100 text-gray-600 border border-gray-200'
-                    }`}>
+                      }`}>
                       {b.activo ? <CheckCircle size={10} /> : <XCircle size={10} />}
                       {b.activo ? 'Activa' : 'Inactiva'}
                     </span>
@@ -3799,11 +3795,10 @@ function WaNumbersManager({ onChange } = {}) {
                     {n.phone_number_id}
                   </td>
                   <td className="px-3 py-2.5">
-                    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      n.activo
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${n.activo
                         ? 'bg-green-50 text-green-700 border border-green-200'
                         : 'bg-gray-100 text-gray-600 border border-gray-200'
-                    }`}>
+                      }`}>
                       {n.activo ? <CheckCircle size={10} /> : <XCircle size={10} />}
                       {n.activo ? 'Activa' : 'Inactiva'}
                     </span>
@@ -3933,16 +3928,14 @@ export function WhatsAppSettings() {
               type="button"
               onClick={() => handleChange(opt.id)}
               disabled={!isAdmin || saving}
-              className={`text-left rounded-2xl border p-4 transition-all ${
-                isActive
+              className={`text-left rounded-2xl border p-4 transition-all ${isActive
                   ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/5 ring-2 ring-[var(--brand-primary)]/20'
                   : 'border-gray-200 hover:border-gray-300 bg-white'
-              } ${(!isAdmin || saving) ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                } ${(!isAdmin || saving) ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
             >
               <div className="flex items-center gap-3 mb-2">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  isActive ? 'bg-[var(--brand-primary)] text-white' : 'bg-gray-100 text-gray-500'
-                }`}>
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isActive ? 'bg-[var(--brand-primary)] text-white' : 'bg-gray-100 text-gray-500'
+                  }`}>
                   <Icon size={18} />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -3984,7 +3977,7 @@ export function WhatsAppSettings() {
       )}
 
       <div className="rounded-xl border border-gray-100 bg-gray-50/60 p-4 text-xs text-gray-600 space-y-1">
-        <p><span className="font-semibold text-gray-700">Tip:</span> en modo manual, abre la pestaña <span className="font-semibold">Chat</span> y usa el botón <span className="inline-flex items-center gap-1 font-semibold"><Wand2 size={11}/> Reclasificar</span> sobre cada conversación pendiente.</p>
+        <p><span className="font-semibold text-gray-700">Tip:</span> en modo manual, abre la pestaña <span className="font-semibold">Chat</span> y usa el botón <span className="inline-flex items-center gap-1 font-semibold"><Wand2 size={11} /> Reclasificar</span> sobre cada conversación pendiente.</p>
         <p>Si Ollama está caído, el modo auto seguirá ingresando los mensajes pero los marcará como <span className="font-semibold">failed</span>; podrás reintentarlos manualmente.</p>
       </div>
 
@@ -4035,28 +4028,28 @@ const PROVIDER_MODELS = {
 
 const PROVIDER_META = {
   ollama: {
-    label:    'Ollama (on-premise)',
-    badge:    'Gratis',
-    badgeBg:  'bg-emerald-100 text-emerald-700 border-emerald-200',
-    desc:     'Corre en tu servidor. Sin costo por mensaje, datos no salen de tu infra.',
+    label: 'Ollama (on-premise)',
+    badge: 'Gratis',
+    badgeBg: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    desc: 'Corre en tu servidor. Sin costo por mensaje, datos no salen de tu infra.',
   },
   openai: {
-    label:    'OpenAI (ChatGPT)',
-    badge:    'API key requerida',
-    badgeBg:  'bg-blue-100 text-blue-700 border-blue-200',
-    desc:     'Calidad alta, latencia 1-2s. ~$0.30-15/mes segun volumen.',
+    label: 'OpenAI (ChatGPT)',
+    badge: 'API key requerida',
+    badgeBg: 'bg-blue-100 text-blue-700 border-blue-200',
+    desc: 'Calidad alta, latencia 1-2s. ~$0.30-15/mes segun volumen.',
   },
   anthropic: {
-    label:    'Anthropic (Claude)',
-    badge:    'API key requerida',
-    badgeBg:  'bg-violet-100 text-violet-700 border-violet-200',
-    desc:     'Mejor entendimiento de matices. ~$0.50-40/mes segun volumen.',
+    label: 'Anthropic (Claude)',
+    badge: 'API key requerida',
+    badgeBg: 'bg-violet-100 text-violet-700 border-violet-200',
+    desc: 'Mejor entendimiento de matices. ~$0.50-40/mes segun volumen.',
   },
   gemini: {
-    label:    'Google (Gemini)',
-    badge:    'API key requerida',
-    badgeBg:  'bg-indigo-100 text-indigo-700 border-indigo-200',
-    desc:     'Excelente balance de velocidad y costo, ventana de contexto gigante.',
+    label: 'Google (Gemini)',
+    badge: 'API key requerida',
+    badgeBg: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+    desc: 'Excelente balance de velocidad y costo, ventana de contexto gigante.',
   },
 }
 
@@ -4110,8 +4103,8 @@ function AiClassifierConfigSection() {
     setTestResult(null)
     try {
       const { data } = await api.post('/api/settings/ai-classifier/test', {
-        message:      testMessage.trim(),
-        ad_headline:  testAd.trim() || null,
+        message: testMessage.trim(),
+        ad_headline: testAd.trim() || null,
       })
       setTestResult(data)
     } catch (err) {
@@ -4266,11 +4259,10 @@ function AiClassifierConfigSection() {
                   key={key}
                   type="button"
                   onClick={() => update({ provider: key })}
-                  className={`text-left p-3 rounded-xl border-2 transition-all ${
-                    active
+                  className={`text-left p-3 rounded-xl border-2 transition-all ${active
                       ? 'border-indigo-500 bg-indigo-50/50 shadow-sm'
                       : 'border-gray-200 hover:border-gray-300 bg-white'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <div className="text-sm font-semibold text-gray-900">{meta.label}</div>
@@ -4287,11 +4279,10 @@ function AiClassifierConfigSection() {
 
           {/* Result del health check */}
           {health && (
-            <div className={`rounded-lg p-3 mb-4 text-xs flex items-start gap-2 ${
-              health.ok
+            <div className={`rounded-lg p-3 mb-4 text-xs flex items-start gap-2 ${health.ok
                 ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border border-red-200 text-red-700'
-            }`}>
+              }`}>
               {health.ok ? <CheckCircle size={14} className="shrink-0 mt-0.5" /> : <XCircle size={14} className="shrink-0 mt-0.5" />}
               <div className="flex-1 min-w-0">
                 {health.ok ? (
@@ -4595,13 +4586,13 @@ function ThresholdSlider({ label, hint, value, onChange, accent = 'indigo' }) {
   const pct = Math.round((value || 0) * 100)
   const accentClass = {
     emerald: 'accent-emerald-500',
-    rose:    'accent-rose-500',
-    indigo:  'accent-indigo-500',
+    rose: 'accent-rose-500',
+    indigo: 'accent-indigo-500',
   }[accent] || 'accent-indigo-500'
   const badgeClass = {
     emerald: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    rose:    'bg-rose-100 text-rose-700 border-rose-200',
-    indigo:  'bg-indigo-100 text-indigo-700 border-indigo-200',
+    rose: 'bg-rose-100 text-rose-700 border-rose-200',
+    indigo: 'bg-indigo-100 text-indigo-700 border-indigo-200',
   }[accent]
   return (
     <div>
@@ -4631,9 +4622,9 @@ function TestResultCard({ result }) {
   const catColor = {
     cliente_potencial: 'bg-emerald-50 border-emerald-200 text-emerald-800',
     cliente_existente: 'bg-blue-50 border-blue-200 text-blue-800',
-    consulta_general:  'bg-amber-50 border-amber-200 text-amber-800',
-    spam:              'bg-red-50 border-red-200 text-red-800',
-    no_relacionado:    'bg-gray-50 border-gray-200 text-gray-700',
+    consulta_general: 'bg-amber-50 border-amber-200 text-amber-800',
+    spam: 'bg-red-50 border-red-200 text-red-800',
+    no_relacionado: 'bg-gray-50 border-gray-200 text-gray-700',
   }[cat] || 'bg-gray-50 border-gray-200 text-gray-700'
 
   return (
@@ -4700,29 +4691,29 @@ function TestResultCard({ result }) {
 
 const PUSH_EVENT_META = {
   lead_created: {
-    label:    'Lead asignado',
-    desc:     'Cuando el sistema asigna un lead nuevo a un asesor.',
-    icon:     UserCheck,
-    accent:   'emerald',
+    label: 'Lead asignado',
+    desc: 'Cuando el sistema asigna un lead nuevo a un asesor.',
+    icon: UserCheck,
+    accent: 'emerald',
   },
   lead_reassigned: {
-    label:    'Lead reasignado',
-    desc:     'Cuando un supervisor o admin reasigna un lead a otro asesor.',
-    icon:     ArrowRightLeft,
-    accent:   'blue',
+    label: 'Lead reasignado',
+    desc: 'Cuando un supervisor o admin reasigna un lead a otro asesor.',
+    icon: ArrowRightLeft,
+    accent: 'blue',
   },
   wa_message_inbound: {
-    label:    'Mensaje WhatsApp nuevo',
-    desc:     'Cuando un cliente responde en un chat asignado al asesor (solo el primer mensaje del burst, sin spam).',
-    icon:     MessageCircle,
-    accent:   'violet',
+    label: 'Mensaje WhatsApp nuevo',
+    desc: 'Cuando un cliente responde en un chat asignado al asesor (solo el primer mensaje del burst, sin spam).',
+    icon: MessageCircle,
+    accent: 'violet',
   },
 }
 
 const PUSH_ACCENT = {
-  emerald: { ring: 'border-emerald-200', soft: 'bg-emerald-50',  iconBg: 'bg-emerald-100', iconFg: 'text-emerald-700' },
-  blue:    { ring: 'border-blue-200',    soft: 'bg-blue-50',     iconBg: 'bg-blue-100',    iconFg: 'text-blue-700' },
-  violet:  { ring: 'border-violet-200',  soft: 'bg-violet-50',   iconBg: 'bg-violet-100',  iconFg: 'text-violet-700' },
+  emerald: { ring: 'border-emerald-200', soft: 'bg-emerald-50', iconBg: 'bg-emerald-100', iconFg: 'text-emerald-700' },
+  blue: { ring: 'border-blue-200', soft: 'bg-blue-50', iconBg: 'bg-blue-100', iconFg: 'text-blue-700' },
+  violet: { ring: 'border-violet-200', soft: 'bg-violet-50', iconBg: 'bg-violet-100', iconFg: 'text-violet-700' },
 }
 
 function _renderPreview(template, ctx) {
@@ -4733,11 +4724,11 @@ function _renderPreview(template, ctx) {
 }
 
 const PUSH_PREVIEW_CTX = {
-  lead_name:       'Juan Pérez (DEMO)',
-  fuente:          'WhatsApp',
-  contact_name:    'María González (DEMO)',
+  lead_name: 'Juan Pérez (DEMO)',
+  fuente: 'WhatsApp',
+  contact_name: 'María González (DEMO)',
   message_preview: 'Hola, quería más información',
-  wa_phone:        '+51999000000',
+  wa_phone: '+51999000000',
 }
 
 
@@ -4777,7 +4768,7 @@ function NotificationsConfigSection() {
     setFcmSaving(true); setMsg(null); setFcmTestResult(null)
     try {
       await api.put('/api/settings/fcm', {
-        enabled:              fcmEnabled,
+        enabled: fcmEnabled,
         service_account_json: fcmJson,  // server preserva si vacio
       })
       // Refrescar estado (preview de credencial actualizada)
@@ -4887,13 +4878,12 @@ function NotificationsConfigSection() {
           push funcione. Sin esto, el resto de la pagina edita templates que
           no se enviarian. */}
       {fcm && (
-        <section className={`bg-white border rounded-2xl p-5 shadow-sm mt-4 ${
-          fcm.initialized
+        <section className={`bg-white border rounded-2xl p-5 shadow-sm mt-4 ${fcm.initialized
             ? 'border-emerald-200'
             : fcm.has_credentials
               ? 'border-amber-200'
               : 'border-red-200'
-        }`}>
+          }`}>
           <div className="flex items-start justify-between gap-3 mb-4">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-red-500 flex items-center justify-center shrink-0 shadow-sm">
@@ -4907,16 +4897,14 @@ function NotificationsConfigSection() {
               </div>
             </div>
             {/* Badge de status */}
-            <div className={`shrink-0 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full border ${
-              fcm.initialized
+            <div className={`shrink-0 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full border ${fcm.initialized
                 ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
                 : fcm.has_credentials
                   ? 'bg-amber-100 text-amber-700 border-amber-200'
                   : 'bg-red-100 text-red-700 border-red-200'
-            }`}>
-              <div className={`w-1.5 h-1.5 rounded-full ${
-                fcm.initialized ? 'bg-emerald-500' : fcm.has_credentials ? 'bg-amber-500' : 'bg-red-500'
-              }`} />
+              }`}>
+              <div className={`w-1.5 h-1.5 rounded-full ${fcm.initialized ? 'bg-emerald-500' : fcm.has_credentials ? 'bg-amber-500' : 'bg-red-500'
+                }`} />
               {fcm.initialized ? 'Conectado' : fcm.has_credentials ? 'Sin testear' : 'Sin configurar'}
             </div>
           </div>
@@ -5015,11 +5003,10 @@ function NotificationsConfigSection() {
           </div>
 
           {fcmTestResult && (
-            <div className={`mt-4 rounded-lg p-3 text-xs flex items-start gap-2 ${
-              fcmTestResult.ok
+            <div className={`mt-4 rounded-lg p-3 text-xs flex items-start gap-2 ${fcmTestResult.ok
                 ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border border-red-200 text-red-700'
-            }`}>
+              }`}>
               {fcmTestResult.ok ? <CheckCircle size={14} className="shrink-0 mt-0.5" /> : <XCircle size={14} className="shrink-0 mt-0.5" />}
               <div className="flex-1">
                 <div className="font-semibold">{fcmTestResult.ok ? 'Firebase OK' : 'No se pudo inicializar Firebase'}</div>
@@ -5131,7 +5118,7 @@ function NotificationsConfigSection() {
           const palette = PUSH_ACCENT[meta.accent] || PUSH_ACCENT.emerald
           const eventVars = variables[eventType] || []
           const previewTitle = _renderPreview(tpl.title, PUSH_PREVIEW_CTX)
-          const previewBody  = _renderPreview(tpl.body,  PUSH_PREVIEW_CTX)
+          const previewBody = _renderPreview(tpl.body, PUSH_PREVIEW_CTX)
 
           return (
             <section
@@ -5268,14 +5255,14 @@ function NotificationsConfigSection() {
 //   - Opt-out por tipo de evento
 // Paridad preferencias de notificación Preferences per-user.
 const PUSH_EVENT_LABELS_MINE = {
-  lead_created:        { title: 'Nuevo lead asignado',      desc: 'Cuando te asignan un lead nuevo.' },
-  leads_batch:         { title: 'Varios leads asignados',   desc: 'Llegaron varios leads juntos (carga masiva o pico). Recibís un push consolidado.' },
-  lead_reassigned:     { title: 'Lead reasignado',          desc: 'Cuando te transfieren un lead existente.' },
-  lead_recontacto:     { title: 'Lead recontactado',        desc: 'Un lead viejo volvió a mostrar interés.' },
-  wa_message_inbound:  { title: 'Mensaje de WhatsApp',      desc: 'Cliente respondió en uno de tus chats.' },
+  lead_created: { title: 'Nuevo lead asignado', desc: 'Cuando te asignan un lead nuevo.' },
+  leads_batch: { title: 'Varios leads asignados', desc: 'Llegaron varios leads juntos (carga masiva o pico). Recibís un push consolidado.' },
+  lead_reassigned: { title: 'Lead reasignado', desc: 'Cuando te transfieren un lead existente.' },
+  lead_recontacto: { title: 'Lead recontactado', desc: 'Un lead viejo volvió a mostrar interés.' },
+  wa_message_inbound: { title: 'Mensaje de WhatsApp', desc: 'Cliente respondió en uno de tus chats.' },
   // V070.78 — Team Circuit Breaker (solo para supervisores)
-  team_blocked:        { title: 'Tu equipo fue BLOQUEADO',  desc: 'Demasiados asesores pausados. Tu equipo dejó de recibir leads — van a otros equipos hasta que reactivés asesores.' },
-  team_unblocked:      { title: 'Tu equipo volvió a ACTIVO', desc: 'Hay suficientes asesores activos otra vez. Tu equipo vuelve a recibir leads automáticamente.' },
+  team_blocked: { title: 'Tu equipo fue BLOQUEADO', desc: 'Demasiados asesores pausados. Tu equipo dejó de recibir leads — van a otros equipos hasta que reactivés asesores.' },
+  team_unblocked: { title: 'Tu equipo volvió a ACTIVO', desc: 'Hay suficientes asesores activos otra vez. Tu equipo vuelve a recibir leads automáticamente.' },
 }
 
 function MyNotificationPrefsSection() {
@@ -5337,7 +5324,7 @@ function MyNotificationPrefsSection() {
     }
 
     update({
-      events_disabled:        Array.from(eventsDisabled),
+      events_disabled: Array.from(eventsDisabled),
       urgent_events_disabled: Array.from(urgentDisabled),
     })
   }
@@ -5445,11 +5432,10 @@ function MyNotificationPrefsSection() {
                 quiet_hours_start: null,
                 quiet_hours_end: null,
               })}
-              className={`p-3 rounded-xl border text-left transition ${
-                !personalOverride
+              className={`p-3 rounded-xl border text-left transition ${!personalOverride
                   ? 'border-indigo-300 bg-indigo-50/50 ring-2 ring-indigo-200'
                   : 'border-gray-200 hover:border-gray-300'
-              }`}
+                }`}
             >
               <div className="text-xs font-semibold text-gray-700">Usar el global</div>
               <div className="text-[11px] text-gray-500 mt-0.5">
@@ -5462,14 +5448,13 @@ function MyNotificationPrefsSection() {
               type="button"
               onClick={() => update({
                 quiet_hours_enabled: prefs.quiet_hours_enabled ?? true,
-                quiet_hours_start:   prefs.quiet_hours_start || globalQh?.start || '21:00',
-                quiet_hours_end:     prefs.quiet_hours_end   || globalQh?.end   || '08:00',
+                quiet_hours_start: prefs.quiet_hours_start || globalQh?.start || '21:00',
+                quiet_hours_end: prefs.quiet_hours_end || globalQh?.end || '08:00',
               })}
-              className={`p-3 rounded-xl border text-left transition ${
-                personalOverride
+              className={`p-3 rounded-xl border text-left transition ${personalOverride
                   ? 'border-indigo-300 bg-indigo-50/50 ring-2 ring-indigo-200'
                   : 'border-gray-200 hover:border-gray-300'
-              }`}
+                }`}
             >
               <div className="text-xs font-semibold text-gray-700">Personalizar</div>
               <div className="text-[11px] text-gray-500 mt-0.5">Define tu propio horario</div>
@@ -5570,11 +5555,10 @@ function MyNotificationPrefsSection() {
                       <button
                         type="button"
                         onClick={() => setEventState(evt, 'all_time')}
-                        className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${
-                          state === 'all_time'
+                        className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${state === 'all_time'
                             ? 'border-red-300 bg-red-50 text-red-700 ring-2 ring-red-200'
                             : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
-                        }`}
+                          }`}
                       >
                         Todo el tiempo
                       </button>
@@ -5582,22 +5566,20 @@ function MyNotificationPrefsSection() {
                     <button
                       type="button"
                       onClick={() => setEventState(evt, 'active_hours')}
-                      className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${
-                        state === 'active_hours'
+                      className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${state === 'active_hours'
                           ? 'border-indigo-300 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-200'
                           : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
-                      }`}
+                        }`}
                     >
                       En horario activo
                     </button>
                     <button
                       type="button"
                       onClick={() => setEventState(evt, 'never')}
-                      className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${
-                        state === 'never'
+                      className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${state === 'never'
                           ? 'border-gray-400 bg-gray-100 text-gray-800 ring-2 ring-gray-300'
                           : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
-                      }`}
+                        }`}
                     >
                       Nunca
                     </button>
@@ -5699,11 +5681,10 @@ function MobileSyncSection() {
                 key={preset}
                 type="button"
                 onClick={() => setMinutes(preset)}
-                className={`text-xs py-2 rounded-lg border transition ${
-                  minutes === preset
+                className={`text-xs py-2 rounded-lg border transition ${minutes === preset
                     ? 'bg-[var(--brand-primary)]/10 border-[var(--brand-primary)]/30 text-[var(--brand-primary)] font-semibold'
                     : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                }`}
+                  }`}
               >
                 {preset} min
               </button>
@@ -5908,11 +5889,10 @@ function LeadAutomationConfigSection() {
       <MsgBox msg={msg} />
 
       {/* Tarjeta de Control Maestro */}
-      <div className={`p-5 rounded-2xl border transition-all ${
-        isEnabled
+      <div className={`p-5 rounded-2xl border transition-all ${isEnabled
           ? 'bg-emerald-50/50 border-emerald-200'
           : 'bg-amber-50/40 border-amber-200'
-      }`}>
+        }`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
@@ -5920,11 +5900,10 @@ function LeadAutomationConfigSection() {
               <span className="text-sm font-semibold text-gray-900">
                 Estado del Motor: {isEnabled ? 'ACTIVADO' : 'DESHABILITADO'}
               </span>
-              <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                isEnabled
+              <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${isEnabled
                   ? 'bg-emerald-100 text-emerald-800'
                   : 'bg-amber-100 text-amber-800'
-              }`}>
+                }`}>
                 {isEnabled ? 'En ejecución automática' : 'Apagado / Sin cambios automáticos'}
               </span>
             </div>
@@ -5985,11 +5964,10 @@ function LeadAutomationConfigSection() {
               return (
                 <div
                   key={regla.id || idx}
-                  className={`p-4 rounded-xl border transition-all ${
-                    regla.activo
+                  className={`p-4 rounded-xl border transition-all ${regla.activo
                       ? 'bg-gray-50/50 border-gray-200 hover:border-gray-300'
                       : 'bg-gray-100/50 border-gray-200 opacity-60'
-                  }`}
+                    }`}
                 >
                   <div className="flex flex-col md:flex-row md:items-center gap-3 justify-between">
                     {/* Nombre y Orden */}
@@ -6119,11 +6097,10 @@ function LeadAutomationConfigSection() {
               return (
                 <div
                   key={regla.id || idx}
-                  className={`p-4 rounded-xl border transition-all ${
-                    regla.activo
+                  className={`p-4 rounded-xl border transition-all ${regla.activo
                       ? 'bg-gray-50/50 border-gray-200 hover:border-gray-300'
                       : 'bg-gray-100/50 border-gray-200 opacity-60'
-                  }`}
+                    }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
                     {/* Nombre */}
@@ -6335,9 +6312,9 @@ export default function Configuracion() {
   const hasPerm = (key) => (
     isStrictAdmin || perms._all === true || perms[key] === true
   )
-  const canManageUsers       = hasPerm('usuarios.manage')
-  const canManageRoles       = hasPerm('roles.manage')
-  const canManageConfig      = hasPerm('config.manage')
+  const canManageUsers = hasPerm('usuarios.manage')
+  const canManageRoles = hasPerm('roles.manage')
+  const canManageConfig = hasPerm('config.manage')
   const [searchParams, setSearchParams] = useSearchParams()
   const defaultTab = isAdmin ? 'general' : 'seguridad'
   const initialTab = searchParams.get('tab') || defaultTab
@@ -6380,7 +6357,7 @@ export default function Configuracion() {
   useEffect(() => {
     api.get('/api/settings/smtp')
       .then(res => setSmtp({ ...SMTP_DEFAULTS, ...res.data }))
-      .catch(() => {})
+      .catch(() => { })
   }, [])
 
   const verificarConexiones = useCallback(async () => {
@@ -6461,130 +6438,130 @@ export default function Configuracion() {
 
   const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 
-function PanelJefaturaPermisosTab() {
-  const [supervisores, setSupervisores] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [msg, setMsg] = useState(null)
+  function PanelJefaturaPermisosTab() {
+    const [supervisores, setSupervisores] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [saving, setSaving] = useState(false)
+    const [msg, setMsg] = useState(null)
 
-  const loadPermisos = async () => {
-    setLoading(true)
-    try {
-      const res = await api.get('/api/dashboard/jefatura/permisos')
-      setSupervisores(res.data.supervisores || [])
-    } catch (err) {
-      setMsg({ tipo: 'error', texto: 'Error al cargar permisos de supervisores.' })
-    } finally {
-      setLoading(false)
+    const loadPermisos = async () => {
+      setLoading(true)
+      try {
+        const res = await api.get('/api/dashboard/jefatura/permisos')
+        setSupervisores(res.data.supervisores || [])
+      } catch (err) {
+        setMsg({ tipo: 'error', texto: 'Error al cargar permisos de supervisores.' })
+      } finally {
+        setLoading(false)
+      }
     }
-  }
 
-  useEffect(() => {
-    loadPermisos()
-  }, [])
+    useEffect(() => {
+      loadPermisos()
+    }, [])
 
-  const handleToggle = (id) => {
-    setSupervisores(prev =>
-      prev.map(s => s.supervisor_id === id ? { ...s, permitido: !s.permitido } : s)
-    )
-  }
-
-  const handleSave = async () => {
-    setSaving(true)
-    setMsg(null)
-    try {
-      const permitidosIds = supervisores.filter(s => s.permitido).map(s => s.supervisor_id)
-      await api.post('/api/dashboard/jefatura/permisos', { supervisores_ids: permitidosIds })
-      setMsg({ tipo: 'ok', texto: 'Permisos del Panel de Jefatura actualizados correctamente.' })
-    } catch (err) {
-      setMsg({ tipo: 'error', texto: 'Error al guardar los permisos.' })
-    } finally {
-      setSaving(false)
+    const handleToggle = (id) => {
+      setSupervisores(prev =>
+        prev.map(s => s.supervisor_id === id ? { ...s, permitido: !s.permitido } : s)
+      )
     }
-  }
 
-  return (
-    <div className="space-y-6 max-w-4xl animate-fadeIn">
-      <div>
-        <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-          <LayoutDashboard size={18} className="text-indigo-600" />
-          Permisos de Acceso al Panel de Jefatura
-        </h2>
-        <p className="text-xs text-gray-400 mt-1">
-          Por defecto, el Panel de Jefatura solo es visible para Administradores. Activa aquí qué supervisores individuales tienen autorización para visualizar este panel consolidado de métricas y SLA.
-        </p>
-      </div>
+    const handleSave = async () => {
+      setSaving(true)
+      setMsg(null)
+      try {
+        const permitidosIds = supervisores.filter(s => s.permitido).map(s => s.supervisor_id)
+        await api.post('/api/dashboard/jefatura/permisos', { supervisores_ids: permitidosIds })
+        setMsg({ tipo: 'ok', texto: 'Permisos del Panel de Jefatura actualizados correctamente.' })
+      } catch (err) {
+        setMsg({ tipo: 'error', texto: 'Error al guardar los permisos.' })
+      } finally {
+        setSaving(false)
+      }
+    }
 
-      <MsgBox msg={msg} />
-
-      <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-xs">
-        <div className="p-4 bg-gray-50/70 border-b border-gray-100 flex items-center justify-between text-xs text-gray-500 font-semibold">
-          <span>Supervisor</span>
-          <span>Acceso al Panel</span>
+    return (
+      <div className="space-y-6 max-w-4xl animate-fadeIn">
+        <div>
+          <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+            <LayoutDashboard size={18} className="text-indigo-600" />
+            Permisos de Acceso al Panel de Jefatura
+          </h2>
+          <p className="text-xs text-gray-400 mt-1">
+            Por defecto, el Panel de Jefatura solo es visible para Administradores. Activa aquí qué supervisores individuales tienen autorización para visualizar este panel consolidado de métricas y SLA.
+          </p>
         </div>
 
-        {loading ? (
-          <div className="p-8 text-center text-xs text-gray-400 flex items-center justify-center gap-2">
-            <Loader size={16} className="animate-spin text-indigo-500" />
-            Cargando supervisores...
+        <MsgBox msg={msg} />
+
+        <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-xs">
+          <div className="p-4 bg-gray-50/70 border-b border-gray-100 flex items-center justify-between text-xs text-gray-500 font-semibold">
+            <span>Supervisor</span>
+            <span>Acceso al Panel</span>
           </div>
-        ) : (
-          <div className="divide-y divide-gray-100">
-            {supervisores.map(s => (
-              <div key={s.supervisor_id} className="p-4 flex items-center justify-between hover:bg-gray-50/50 transition-colors">
-                <div>
-                  <div className="text-sm font-semibold text-gray-800">{s.nombre}</div>
-                  <div className="text-xs text-gray-400 flex items-center gap-2 mt-0.5">
-                    <span>{s.email}</span>
-                    <span>·</span>
-                    <span className="bg-indigo-50 text-indigo-600 font-medium px-2 py-0.5 rounded-full text-[10px]">
-                      {s.total_asesores_equipo || 0} asesores en equipo
+
+          {loading ? (
+            <div className="p-8 text-center text-xs text-gray-400 flex items-center justify-center gap-2">
+              <Loader size={16} className="animate-spin text-indigo-500" />
+              Cargando supervisores...
+            </div>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {supervisores.map(s => (
+                <div key={s.supervisor_id} className="p-4 flex items-center justify-between hover:bg-gray-50/50 transition-colors">
+                  <div>
+                    <div className="text-sm font-semibold text-gray-800">{s.nombre}</div>
+                    <div className="text-xs text-gray-400 flex items-center gap-2 mt-0.5">
+                      <span>{s.email}</span>
+                      <span>·</span>
+                      <span className="bg-indigo-50 text-indigo-600 font-medium px-2 py-0.5 rounded-full text-[10px]">
+                        {s.total_asesores_equipo || 0} asesores en equipo
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className={`text-xs font-semibold ${s.permitido ? 'text-indigo-600' : 'text-gray-400'}`}>
+                      {s.permitido ? 'Habilitado' : 'Sin Acceso'}
                     </span>
+                    <Switch
+                      checked={!!s.permitido}
+                      onChange={() => handleToggle(s.supervisor_id)}
+                      ariaLabel={`Permitir acceso a ${s.nombre}`}
+                    />
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className={`text-xs font-semibold ${s.permitido ? 'text-indigo-600' : 'text-gray-400'}`}>
-                    {s.permitido ? 'Habilitado' : 'Sin Acceso'}
-                  </span>
-                  <Switch
-                    checked={!!s.permitido}
-                    onChange={() => handleToggle(s.supervisor_id)}
-                    ariaLabel={`Permitir acceso a ${s.nombre}`}
-                  />
+              ))}
+              {supervisores.length === 0 && (
+                <div className="p-8 text-center text-xs text-gray-400">
+                  No hay supervisores activos registrados en el sistema.
                 </div>
-              </div>
-            ))}
-            {supervisores.length === 0 && (
-              <div className="p-8 text-center text-xs text-gray-400">
-                No hay supervisores activos registrados en el sistema.
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+              )}
+            </div>
+          )}
+        </div>
 
-      <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={saving || loading} className="gap-2">
-          {saving ? <Loader size={14} className="animate-spin" /> : <CheckCircle size={15} />}
-          {saving ? 'Guardando...' : 'Guardar Permisos'}
-        </Button>
+        <div className="flex justify-end">
+          <Button onClick={handleSave} disabled={saving || loading} className="gap-2">
+            {saving ? <Loader size={14} className="animate-spin" /> : <CheckCircle size={15} />}
+            {saving ? 'Guardando...' : 'Guardar Permisos'}
+          </Button>
+        </div>
       </div>
-    </div>
-  )
-}
+    )
+  }
 
   // ADR-0011 — Lookup de cuáles tabs requieren qué permission custom.
   // Si el usuario tiene esa permission en su rol custom, el tab se le muestra
   // aunque su `role` text legacy no esté en `t.roles`.
   const TAB_PERMISSION_MAP = {
-    usuarios:       'usuarios.manage',
-    roles:          'roles.manage',
-    sharing_rules:  'roles.manage',
-    auditoria:      'roles.manage',  // mismo nivel que gestionar los roles auditados
+    usuarios: 'usuarios.manage',
+    roles: 'roles.manage',
+    sharing_rules: 'roles.manage',
+    auditoria: 'roles.manage',  // mismo nivel que gestionar los roles auditados
     integraciones: 'integraciones.manage',
-    general:        'config.manage',
-    marca:          'config.manage',
-    sedes:          'config.manage',
+    general: 'config.manage',
+    marca: 'config.manage',
+    sedes: 'config.manage',
     panel_jefatura: 'config.manage',
     automatizaciones: 'config.manage',
   }
@@ -6679,9 +6656,8 @@ function PanelJefaturaPermisosTab() {
             tabs del final (Etiquetas, Categorías Chat, Correo, Seguridad)
             quedaban debajo del fold y no se veían. */}
         <nav
-          className={`${
-            mobileNavOpen ? 'block' : 'hidden'
-          } md:flex md:flex-col md:sticky md:top-4 md:max-h-[calc(100dvh-13rem)] mb-4 md:mb-0`}
+          className={`${mobileNavOpen ? 'block' : 'hidden'
+            } md:flex md:flex-col md:sticky md:top-4 md:max-h-[calc(100dvh-13rem)] mb-4 md:mb-0`}
           aria-label="Secciones de configuración"
         >
           <div className="relative mb-4 shrink-0 pr-2">
@@ -6730,11 +6706,10 @@ function PanelJefaturaPermisosTab() {
                               type="button"
                               data-config-tab={t.id}
                               onClick={() => handleTabClick(t.id)}
-                              className={`w-full flex items-center gap-2.5 pl-3 pr-2.5 py-2 rounded-lg text-sm text-left transition-colors ${
-                                isActive
+                              className={`w-full flex items-center gap-2.5 pl-3 pr-2.5 py-2 rounded-lg text-sm text-left transition-colors ${isActive
                                   ? 'bg-[var(--brand-primary)]/[0.06] text-gray-900 font-semibold'
                                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                              }`}
+                                }`}
                             >
                               <Icon
                                 size={15}
@@ -6768,375 +6743,375 @@ function PanelJefaturaPermisosTab() {
         <div className="min-w-0">
           <div className="bg-white border border-gray-100 rounded-xl shadow-sm p-5 sm:p-7">
 
-        {/* ============ MARCA (admin legacy o roles con config.manage) ============ */}
-        {tab === 'marca' && canManageConfig && <MarcaManager />}
+            {/* ============ MARCA (admin legacy o roles con config.manage) ============ */}
+            {tab === 'marca' && canManageConfig && <MarcaManager />}
 
-        {/* ============ SEDES (V065 — admin legacy o roles con config.manage) ============ */}
-        {tab === 'sedes' && canManageConfig && <SedesManager />}
+            {/* ============ SEDES (V065 — admin legacy o roles con config.manage) ============ */}
+            {tab === 'sedes' && canManageConfig && <SedesManager />}
 
-        {/* ============ USUARIOS (admin legacy o permission usuarios.manage) ============ */}
-        {tab === 'usuarios' && canManageUsers && <UsuariosPage />}
+            {/* ============ USUARIOS (admin legacy o permission usuarios.manage) ============ */}
+            {tab === 'usuarios' && canManageUsers && <UsuariosPage />}
 
-        {/* ============ ROLES Y PERMISOS (admin legacy o roles.manage) — ADR-0011 ============ */}
-        {tab === 'roles' && canManageRoles && <RolesPage />}
+            {/* ============ ROLES Y PERMISOS (admin legacy o roles.manage) — ADR-0011 ============ */}
+            {tab === 'roles' && canManageRoles && <RolesPage />}
 
-        {/* ============ VISTAS COMPARTIDAS (admin legacy o roles.manage) — ADR-0012 ============ */}
-        {tab === 'sharing_rules' && canManageRoles && <SharingRulesPage />}
+            {/* ============ VISTAS COMPARTIDAS (admin legacy o roles.manage) — ADR-0012 ============ */}
+            {tab === 'sharing_rules' && canManageRoles && <SharingRulesPage />}
 
-        {/* ============ AUDITORÍA (admin legacy o roles.manage) — Ley 29733 ============ */}
-        {tab === 'auditoria' && canManageRoles && <PermissionAuditPage />}
+            {/* ============ AUDITORÍA (admin legacy o roles.manage) — Ley 29733 ============ */}
+            {tab === 'auditoria' && canManageRoles && <PermissionAuditPage />}
 
-        {/* ============ EQUIPOS (admin) ============ */}
-        {tab === 'equipos' && (isAdmin || user?.role === 'supervisor') && <EquiposManager />}
+            {/* ============ EQUIPOS (admin) ============ */}
+            {tab === 'equipos' && (isAdmin || user?.role === 'supervisor') && <EquiposManager />}
 
-        {/* ============ ESTADOS (admin) ============ */}
-        {tab === 'estados' && isAdmin && <EstadosManager />}
+            {/* ============ ESTADOS (admin) ============ */}
+            {tab === 'estados' && isAdmin && <EstadosManager />}
 
-        {/* ============ AUTOMATIZACIÓN DE ESTADOS (admin) ============ */}
-        {tab === 'automatizaciones' && isStrictAdmin && <LeadAutomationConfigSection />}
+            {/* ============ AUTOMATIZACIÓN DE ESTADOS (admin) ============ */}
+            {tab === 'automatizaciones' && isStrictAdmin && <LeadAutomationConfigSection />}
 
-        {/* ============ ESTADOS DE CITA (admin/supervisor) — V042 ============ */}
-        {tab === 'cita_estados' && isAdmin && (
-          <EstadosManager
-            baseEndpoint="/api/cita-estados"
-            title="Estados de cita"
-            description="Estados de las citas agendadas: Pendiente, Completada, Reprogramada, Cancelada, No asistió. El supervisor las marca tras la cita para medir efectividad."
-            newButtonLabel="Nuevo estado de cita"
-          />
-        )}
+            {/* ============ ESTADOS DE CITA (admin/supervisor) — V042 ============ */}
+            {tab === 'cita_estados' && isAdmin && (
+              <EstadosManager
+                baseEndpoint="/api/cita-estados"
+                title="Estados de cita"
+                description="Estados de las citas agendadas: Pendiente, Completada, Reprogramada, Cancelada, No asistió. El supervisor las marca tras la cita para medir efectividad."
+                newButtonLabel="Nuevo estado de cita"
+              />
+            )}
 
-        {/* ============ CALIDAD (admin) ============ */}
-        {tab === 'calidad' && isAdmin && <CalidadManager />}
+            {/* ============ CALIDAD (admin) ============ */}
+            {tab === 'calidad' && isAdmin && <CalidadManager />}
 
-        {/* ============ FUENTES (admin) ============ */}
-        {tab === 'fuentes' && isAdmin && <FuentesManager />}
+            {/* ============ FUENTES (admin) ============ */}
+            {tab === 'fuentes' && isAdmin && <FuentesManager />}
 
-        {/* ============ CAMPAÑAS (admin/supervisor) ============ */}
-        {tab === 'campanas' && isAdmin && <CampanasManager />}
+            {/* ============ CAMPAÑAS (admin/supervisor) ============ */}
+            {tab === 'campanas' && isAdmin && <CampanasManager />}
 
-        {/* ============ ETIQUETAS (admin/supervisor) ============ */}
-        {tab === 'etiquetas' && isAdmin && <TagsManager />}
+            {/* ============ ETIQUETAS (admin/supervisor) ============ */}
+            {tab === 'etiquetas' && isAdmin && <TagsManager />}
 
-        {/* ============ DUPLICADOS (V067 — solo admin) ============ */}
-        {tab === 'duplicados' && isStrictAdmin && <DuplicatesManager />}
+            {/* ============ DUPLICADOS (V067 — solo admin) ============ */}
+            {tab === 'duplicados' && isStrictAdmin && <DuplicatesManager />}
 
-        {/* ============ CONTACTOS (admin) ============ */}
-        {tab === 'contactos' && isAdmin && <ContactosManager />}
+            {/* ============ CONTACTOS (admin) ============ */}
+            {tab === 'contactos' && isAdmin && <ContactosManager />}
 
-        {/* ============ CHIPS CHAT (admin) ============ */}
-        {tab === 'chips' && isStrictAdmin && <ChipsLabelsManager />}
-        {tab === 'ia' && isStrictAdmin && <AiClassifierConfigSection />}
-        {tab === 'push' && isStrictAdmin && <NotificationsConfigSection />}
-        {tab === 'sla' && isStrictAdmin && <SlaConfigPanel />}
-        {tab === 'innosoft' && isStrictAdmin && <InnosoftConfigPanel />}
-        {tab === 'movil' && isStrictAdmin && <MobileSyncSection />}
-        {tab === 'mis_notifs' && (
-          hasPerm('notificaciones.manage_own')
-            ? <MyNotificationPrefsSection />
-            : (
-              // V089 — el admin revocó este permiso. Mostramos un mensaje
-              // amigable en lugar de la sección, para que el usuario sepa
-              // por qué la pantalla no está disponible (no es un bug).
-              <div className="max-w-2xl">
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
-                    <BellRing size={20} className="text-amber-700" />
+            {/* ============ CHIPS CHAT (admin) ============ */}
+            {tab === 'chips' && isStrictAdmin && <ChipsLabelsManager />}
+            {tab === 'ia' && isStrictAdmin && <AiClassifierConfigSection />}
+            {tab === 'push' && isStrictAdmin && <NotificationsConfigSection />}
+            {tab === 'sla' && isStrictAdmin && <SlaConfigPanel />}
+            {tab === 'innosoft' && isStrictAdmin && <InnosoftConfigPanel />}
+            {tab === 'movil' && isStrictAdmin && <MobileSyncSection />}
+            {tab === 'mis_notifs' && (
+              hasPerm('notificaciones.manage_own')
+                ? <MyNotificationPrefsSection />
+                : (
+                  // V089 — el admin revocó este permiso. Mostramos un mensaje
+                  // amigable en lugar de la sección, para que el usuario sepa
+                  // por qué la pantalla no está disponible (no es un bug).
+                  <div className="max-w-2xl">
+                    <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 flex items-start gap-4">
+                      <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
+                        <BellRing size={20} className="text-amber-700" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-base font-semibold text-amber-900">Tu administrador gestiona estas notificaciones</h2>
+                        <p className="text-sm text-amber-800 mt-1.5 leading-relaxed">
+                          Para esta empresa, las preferencias de push (kill switch y horario silencioso)
+                          las controla el administrador. Si necesitas pausar tus notificaciones por un día
+                          libre o vacaciones, coordínalo con tu supervisor.
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-amber-900">Tu administrador gestiona estas notificaciones</h2>
-                    <p className="text-sm text-amber-800 mt-1.5 leading-relaxed">
-                      Para esta empresa, las preferencias de push (kill switch y horario silencioso)
-                      las controla el administrador. Si necesitas pausar tus notificaciones por un día
-                      libre o vacaciones, coordínalo con tu supervisor.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )
-        )}
+                )
+            )}
 
-        {/* ============ GENERAL ============ */}
-        {tab === 'general' && (
-          <div className="space-y-6 max-w-4xl">
-            {/* Estado del sistema */}
-            <div>
-              <div className="flex items-center justify-between mb-4">
+            {/* ============ GENERAL ============ */}
+            {tab === 'general' && (
+              <div className="space-y-6 max-w-4xl">
+                {/* Estado del sistema */}
                 <div>
-                  <h2 className="text-base font-semibold text-gray-900">Estado del Sistema</h2>
-                  <p className="text-xs text-gray-400 mt-0.5">Conexión a los servicios del sistema.</p>
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <h2 className="text-base font-semibold text-gray-900">Estado del Sistema</h2>
+                      <p className="text-xs text-gray-400 mt-0.5">Conexión a los servicios del sistema.</p>
+                    </div>
+                    <Button
+                      variant="outline" size="sm"
+                      onClick={verificarConexiones} disabled={verificando}
+                      className="gap-1.5"
+                    >
+                      <RefreshCw size={14} className={verificando ? 'animate-spin' : ''} />
+                      Verificar
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {SERVICIOS.map((servicio) => {
+                      const Icon = servicio.icon
+                      return (
+                        <div key={servicio.id} className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 bg-gray-50/60">
+                          <div className={`w-10 h-10 rounded-xl ${servicio.bg} flex items-center justify-center shrink-0`}>
+                            <Icon size={18} className={servicio.color} />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-semibold text-gray-800">{servicio.label}</p>
+                            <p className="text-xs text-gray-400 truncate">{servicio.descripcion}</p>
+                          </div>
+                          <div className="flex flex-col items-center gap-0.5 shrink-0">
+                            <StatusDot estado={servicios[servicio.id]} />
+                            <StatusLabel estado={servicios[servicio.id]} />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {isDemoMode && (
+                    <div className="mt-4 bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
+                      <strong>Modo Demo activo.</strong> Los servicios muestran estado simulado.
+                    </div>
+                  )}
                 </div>
-                <Button
-                  variant="outline" size="sm"
-                  onClick={verificarConexiones} disabled={verificando}
-                  className="gap-1.5"
-                >
-                  <RefreshCw size={14} className={verificando ? 'animate-spin' : ''} />
-                  Verificar
-                </Button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {SERVICIOS.map((servicio) => {
-                  const Icon = servicio.icon
-                  return (
-                    <div key={servicio.id} className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 bg-gray-50/60">
-                      <div className={`w-10 h-10 rounded-xl ${servicio.bg} flex items-center justify-center shrink-0`}>
-                        <Icon size={18} className={servicio.color} />
+
+                {/* Apariencia / Tema de la plataforma */}
+                <div>
+                  <div className="mb-3">
+                    <h2 className="text-base font-semibold text-gray-900">Apariencia</h2>
+                    <p className="text-xs text-gray-400 mt-0.5">Personaliza el tema visual de la plataforma en este dispositivo.</p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setTheme('light')}
+                      className={`p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${!isDark
+                          ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/[0.04] ring-2 ring-[var(--brand-primary)]/20'
+                          : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                    >
+                      <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${!isDark ? 'bg-amber-100 text-amber-600' : 'bg-gray-100 text-gray-500'}`}>
+                        <Sun size={18} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-gray-800">{servicio.label}</p>
-                        <p className="text-xs text-gray-400 truncate">{servicio.descripcion}</p>
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-semibold text-gray-900">Modo Claro</p>
+                          {!isDark && <Check size={16} className="text-[var(--brand-primary)] font-bold" />}
+                        </div>
+                        <p className="text-xs text-gray-400 mt-0.5">Interfaz limpia y luminosa para ambientes con luz.</p>
                       </div>
-                      <div className="flex flex-col items-center gap-0.5 shrink-0">
-                        <StatusDot estado={servicios[servicio.id]} />
-                        <StatusLabel estado={servicios[servicio.id]} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTheme('dark')}
+                      className={`p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${isDark
+                          ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/[0.04] ring-2 ring-[var(--brand-primary)]/20'
+                          : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                    >
+                      <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${isDark ? 'bg-indigo-900/50 text-indigo-400' : 'bg-gray-100 text-gray-500'}`}>
+                        <Moon size={18} />
                       </div>
-                    </div>
-                  )
-                })}
-              </div>
-              {isDemoMode && (
-                <div className="mt-4 bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
-                  <strong>Modo Demo activo.</strong> Los servicios muestran estado simulado.
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-semibold text-gray-900">Modo Oscuro</p>
+                          {isDark && <Check size={16} className="text-[var(--brand-primary)] font-bold" />}
+                        </div>
+                        <p className="text-xs text-gray-400 mt-0.5">Fondo oscuro slate de alto contraste que reduce el cansancio visual.</p>
+                      </div>
+                    </button>
+                  </div>
                 </div>
-              )}
-            </div>
 
-            {/* Apariencia / Tema de la plataforma */}
-            <div>
-              <div className="mb-3">
-                <h2 className="text-base font-semibold text-gray-900">Apariencia</h2>
-                <p className="text-xs text-gray-400 mt-0.5">Personaliza el tema visual de la plataforma en este dispositivo.</p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setTheme('light')}
-                  className={`p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
-                    !isDark
-                      ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/[0.04] ring-2 ring-[var(--brand-primary)]/20'
-                      : 'border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${!isDark ? 'bg-amber-100 text-amber-600' : 'bg-gray-100 text-gray-500'}`}>
-                    <Sun size={18} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-semibold text-gray-900">Modo Claro</p>
-                      {!isDark && <Check size={16} className="text-[var(--brand-primary)] font-bold" />}
-                    </div>
-                    <p className="text-xs text-gray-400 mt-0.5">Interfaz limpia y luminosa para ambientes con luz.</p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTheme('dark')}
-                  className={`p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
-                    isDark
-                      ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/[0.04] ring-2 ring-[var(--brand-primary)]/20'
-                      : 'border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${isDark ? 'bg-indigo-900/50 text-indigo-400' : 'bg-gray-100 text-gray-500'}`}>
-                    <Moon size={18} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-semibold text-gray-900">Modo Oscuro</p>
-                      {isDark && <Check size={16} className="text-[var(--brand-primary)] font-bold" />}
-                    </div>
-                    <p className="text-xs text-gray-400 mt-0.5">Fondo oscuro slate de alto contraste que reduce el cansancio visual.</p>
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {/* Información del sistema.
+                {/* Información del sistema.
                 __BUILD_COMMIT__ y __BUILD_TIME__ los inyecta vite.config.js
                 al momento del build (commit corto + fecha ISO). Sirve para
                 verificar a simple vista que build esta corriendo en lab vs
                 prod — pidiendole al usuario un screenshot de este card. */}
-            <div>
-              <h2 className="text-base font-semibold text-gray-900 mb-3">Información del Sistema</h2>
-              <div className="border border-gray-100 rounded-xl overflow-hidden">
-                {[
-                  { label: 'Versión', value: 'v3.0' },
-                  { label: 'Build', value: (() => {
-                    // Hash puede venir vacio (Docker build sin git) — en ese caso
-                    // mostramos solo la fecha (sin el "unknown ·" feo).
-                    const commit = typeof __BUILD_COMMIT__ !== 'undefined' ? __BUILD_COMMIT__ : ''
-                    const t = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : ''
-                    const d = t ? new Date(t).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : ''
-                    if (commit && d) return `${commit} · ${d}`
-                    if (commit) return commit
-                    if (d) return d
-                    return 'dev'
-                  })() },
-                  { label: 'Cliente', value: 'Palma del Río — Inmobiliaria' },
-                  { label: 'Modo', value: isDemoMode ? 'Demo (sin base de datos)' : 'Producción' },
-                ].map(({ label, value }, i) => (
-                  <div key={label} className={`flex items-center justify-between px-4 py-3 text-sm ${i > 0 ? 'border-t border-gray-100' : ''}`}>
-                    <span className="text-gray-500">{label}</span>
-                    <span className="font-medium text-gray-800 text-right font-mono text-xs">{value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ============ CORREO (solo admin) ============ */}
-        {tab === 'correo' && isStrictAdmin && (
-          <div className="max-w-4xl">
-            <div className="mb-5">
-              <h2 className="text-base font-semibold text-gray-900">Configuración de Correo (SMTP)</h2>
-              <p className="text-xs text-gray-400 mt-0.5">Ajustes del servidor de correo para invitaciones y alertas.</p>
-            </div>
-
-            <form onSubmit={handleSmtpSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Dirección remitente</label>
-                  <input type="email" value={smtp.from_address} onChange={(e) => setSmtp(s => ({ ...s, from_address: e.target.value }))}
-                    placeholder="notificaciones@tudominio.com"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Dominio del remitente</label>
-                  <input type="text" value={smtp.from_domain} onChange={(e) => setSmtp(s => ({ ...s, from_domain: e.target.value }))}
-                    placeholder="tudominio.com"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Servidor SMTP</label>
-                  <input type="text" value={smtp.smtp_server} onChange={(e) => setSmtp(s => ({ ...s, smtp_server: e.target.value }))}
-                    placeholder="smtp.gmail.com"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Puerto SMTP</label>
-                  <input type="number" value={smtp.smtp_port} onChange={(e) => setSmtp(s => ({ ...s, smtp_port: parseInt(e.target.value) || 587 }))}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Usuario SMTP</label>
-                  <input type="text" value={smtp.username} onChange={(e) => setSmtp(s => ({ ...s, username: e.target.value }))}
-                    placeholder="usuario@gmail.com" autoComplete="off"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Contraseña SMTP</label>
-                  <div className="relative">
-                    <input type={showSmtpPass ? 'text' : 'password'} value={smtp.password} onChange={(e) => setSmtp(s => ({ ...s, password: e.target.value }))}
-                      placeholder="••••••••" autoComplete="new-password"
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                    <button type="button" onClick={() => setShowSmtpPass(!showSmtpPass)} tabIndex={-1}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-                      {showSmtpPass ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
+                  <h2 className="text-base font-semibold text-gray-900 mb-3">Información del Sistema</h2>
+                  <div className="border border-gray-100 rounded-xl overflow-hidden">
+                    {[
+                      { label: 'Versión', value: 'v3.0' },
+                      {
+                        label: 'Build', value: (() => {
+                          // Hash puede venir vacio (Docker build sin git) — en ese caso
+                          // mostramos solo la fecha (sin el "unknown ·" feo).
+                          const commit = typeof __BUILD_COMMIT__ !== 'undefined' ? __BUILD_COMMIT__ : ''
+                          const t = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : ''
+                          const d = t ? new Date(t).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : ''
+                          if (commit && d) return `${commit} · ${d}`
+                          if (commit) return commit
+                          if (d) return d
+                          return 'dev'
+                        })()
+                      },
+                      { label: 'Cliente', value: 'Palma del Río — Inmobiliaria' },
+                      { label: 'Modo', value: isDemoMode ? 'Demo (sin base de datos)' : 'Producción' },
+                    ].map(({ label, value }, i) => (
+                      <div key={label} className={`flex items-center justify-between px-4 py-3 text-sm ${i > 0 ? 'border-t border-gray-100' : ''}`}>
+                        <span className="text-gray-500">{label}</span>
+                        <span className="font-medium text-gray-800 text-right font-mono text-xs">{value}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
+            )}
 
-              {/* Toggles */}
-              <div className="space-y-2.5 pt-1">
-                {[
-                  { key: 'use_ssl', label: 'Usar conexión segura (SSL/TLS)', description: 'Habilita cifrado SSL/TLS para la conexión SMTP.' },
-                  { key: 'ignore_tls_errors', label: 'Ignorar errores TLS', description: 'No detiene el envío si hay errores de certificado.' },
-                  { key: 'reject_unauthorized', label: 'Rechazar certificados no autorizados', description: 'Recomendado en producción.' },
-                ].map(({ key, label, description }) => (
-                  <div key={key} className="flex items-start gap-3">
-                    <Switch
-                      checked={!!smtp[key]}
-                      onChange={() => setSmtp(s => ({ ...s, [key]: !s[key] }))}
-                      ariaLabel={label}
-                    />
+            {/* ============ CORREO (solo admin) ============ */}
+            {tab === 'correo' && isStrictAdmin && (
+              <div className="max-w-4xl">
+                <div className="mb-5">
+                  <h2 className="text-base font-semibold text-gray-900">Configuración de Correo (SMTP)</h2>
+                  <p className="text-xs text-gray-400 mt-0.5">Ajustes del servidor de correo para invitaciones y alertas.</p>
+                </div>
+
+                <form onSubmit={handleSmtpSubmit} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <p className="text-sm font-medium text-gray-700">{label}</p>
-                      <p className="text-xs text-gray-400">{description}</p>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Dirección remitente</label>
+                      <input type="email" value={smtp.from_address} onChange={(e) => setSmtp(s => ({ ...s, from_address: e.target.value }))}
+                        placeholder="notificaciones@tudominio.com"
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Dominio del remitente</label>
+                      <input type="text" value={smtp.from_domain} onChange={(e) => setSmtp(s => ({ ...s, from_domain: e.target.value }))}
+                        placeholder="tudominio.com"
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                     </div>
                   </div>
-                ))}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="sm:col-span-2">
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Servidor SMTP</label>
+                      <input type="text" value={smtp.smtp_server} onChange={(e) => setSmtp(s => ({ ...s, smtp_server: e.target.value }))}
+                        placeholder="smtp.gmail.com"
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Puerto SMTP</label>
+                      <input type="number" value={smtp.smtp_port} onChange={(e) => setSmtp(s => ({ ...s, smtp_port: parseInt(e.target.value) || 587 }))}
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Usuario SMTP</label>
+                      <input type="text" value={smtp.username} onChange={(e) => setSmtp(s => ({ ...s, username: e.target.value }))}
+                        placeholder="usuario@gmail.com" autoComplete="off"
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Contraseña SMTP</label>
+                      <div className="relative">
+                        <input type={showSmtpPass ? 'text' : 'password'} value={smtp.password} onChange={(e) => setSmtp(s => ({ ...s, password: e.target.value }))}
+                          placeholder="••••••••" autoComplete="new-password"
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                        <button type="button" onClick={() => setShowSmtpPass(!showSmtpPass)} tabIndex={-1}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                          {showSmtpPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Toggles */}
+                  <div className="space-y-2.5 pt-1">
+                    {[
+                      { key: 'use_ssl', label: 'Usar conexión segura (SSL/TLS)', description: 'Habilita cifrado SSL/TLS para la conexión SMTP.' },
+                      { key: 'ignore_tls_errors', label: 'Ignorar errores TLS', description: 'No detiene el envío si hay errores de certificado.' },
+                      { key: 'reject_unauthorized', label: 'Rechazar certificados no autorizados', description: 'Recomendado en producción.' },
+                    ].map(({ key, label, description }) => (
+                      <div key={key} className="flex items-start gap-3">
+                        <Switch
+                          checked={!!smtp[key]}
+                          onChange={() => setSmtp(s => ({ ...s, [key]: !s[key] }))}
+                          ariaLabel={label}
+                        />
+                        <div>
+                          <p className="text-sm font-medium text-gray-700">{label}</p>
+                          <p className="text-xs text-gray-400">{description}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <MsgBox msg={smtpMsg} />
+
+                  <div className="flex gap-3 pt-1">
+                    <Button type="submit" disabled={smtpLoading}>
+                      {smtpLoading ? (
+                        <span className="flex items-center gap-2"><Loader size={14} className="animate-spin" />Guardando...</span>
+                      ) : 'Guardar configuración SMTP'}
+                    </Button>
+                    <Button type="button" variant="outline" disabled={smtpTestLoading}
+                      onClick={async () => {
+                        setSmtpTestMsg(null)
+                        const testTo = smtp.from_address || smtp.username
+                        if (!testTo) { setSmtpTestMsg({ tipo: 'error', texto: 'Configura un email primero.' }); return }
+                        setSmtpTestLoading(true)
+                        try {
+                          const res = await api.post('/api/settings/smtp/test', { to: testTo })
+                          setSmtpTestMsg({ tipo: 'ok', texto: res.data.message })
+                        } catch (err) {
+                          setSmtpTestMsg({ tipo: 'error', texto: err.response?.data?.detail || 'Error al probar SMTP' })
+                        } finally { setSmtpTestLoading(false) }
+                      }}
+                    >
+                      {smtpTestLoading ? (
+                        <span className="flex items-center gap-2"><Loader size={14} className="animate-spin" />Probando...</span>
+                      ) : 'Probar envío'}
+                    </Button>
+                  </div>
+
+                  <MsgBox msg={smtpTestMsg} />
+                </form>
               </div>
+            )}
 
-              <MsgBox msg={smtpMsg} />
+            {/* ============ PANEL JEFATURA PERMISOS (solo admin) ============ */}
+            {tab === 'panel_jefatura' && isStrictAdmin && (
+              <PanelJefaturaPermisosTab />
+            )}
 
-              <div className="flex gap-3 pt-1">
-                <Button type="submit" disabled={smtpLoading}>
-                  {smtpLoading ? (
-                    <span className="flex items-center gap-2"><Loader size={14} className="animate-spin" />Guardando...</span>
-                  ) : 'Guardar configuración SMTP'}
-                </Button>
-                <Button type="button" variant="outline" disabled={smtpTestLoading}
-                  onClick={async () => {
-                    setSmtpTestMsg(null)
-                    const testTo = smtp.from_address || smtp.username
-                    if (!testTo) { setSmtpTestMsg({ tipo: 'error', texto: 'Configura un email primero.' }); return }
-                    setSmtpTestLoading(true)
-                    try {
-                      const res = await api.post('/api/settings/smtp/test', { to: testTo })
-                      setSmtpTestMsg({ tipo: 'ok', texto: res.data.message })
-                    } catch (err) {
-                      setSmtpTestMsg({ tipo: 'error', texto: err.response?.data?.detail || 'Error al probar SMTP' })
-                    } finally { setSmtpTestLoading(false) }
-                  }}
-                >
-                  {smtpTestLoading ? (
-                    <span className="flex items-center gap-2"><Loader size={14} className="animate-spin" />Probando...</span>
-                  ) : 'Probar envío'}
-                </Button>
-              </div>
-
-              <MsgBox msg={smtpTestMsg} />
-            </form>
-          </div>
-        )}
-
-        {/* ============ PANEL JEFATURA PERMISOS (solo admin) ============ */}
-        {tab === 'panel_jefatura' && isStrictAdmin && (
-          <PanelJefaturaPermisosTab />
-        )}
-
-        {/* ============ SEGURIDAD ============ */}
-        {tab === 'seguridad' && (
-          <div className="max-w-4xl">
-            <div className="mb-5">
-              <h2 className="text-base font-semibold text-gray-900">Cambiar Contraseña</h2>
-              <p className="text-xs text-gray-400 mt-0.5">Actualiza la contraseña de tu cuenta.</p>
-            </div>
-
-            <form onSubmit={handlePasswordSubmit} className="space-y-4 max-w-sm">
-              {[
-                { id: 'actual', label: 'Contraseña actual', field: 'actual' },
-                { id: 'nueva', label: 'Nueva contraseña', field: 'nueva' },
-                { id: 'confirmar', label: 'Confirmar nueva contraseña', field: 'confirmar' },
-              ].map(({ id, label, field }) => (
-                <div key={id}>
-                  <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-1.5">{label}</label>
-                  <input
-                    id={id} type="password" value={passwordForm[field]}
-                    onChange={(e) => setPasswordForm((p) => ({ ...p, [field]: e.target.value }))}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    placeholder="••••••••"
-                  />
+            {/* ============ SEGURIDAD ============ */}
+            {tab === 'seguridad' && (
+              <div className="max-w-4xl">
+                <div className="mb-5">
+                  <h2 className="text-base font-semibold text-gray-900">Cambiar Contraseña</h2>
+                  <p className="text-xs text-gray-400 mt-0.5">Actualiza la contraseña de tu cuenta.</p>
                 </div>
-              ))}
 
-              <MsgBox msg={passwordMsg} />
+                <form onSubmit={handlePasswordSubmit} className="space-y-4 max-w-sm">
+                  {[
+                    { id: 'actual', label: 'Contraseña actual', field: 'actual' },
+                    { id: 'nueva', label: 'Nueva contraseña', field: 'nueva' },
+                    { id: 'confirmar', label: 'Confirmar nueva contraseña', field: 'confirmar' },
+                  ].map(({ id, label, field }) => (
+                    <div key={id}>
+                      <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-1.5">{label}</label>
+                      <input
+                        id={id} type="password" value={passwordForm[field]}
+                        onChange={(e) => setPasswordForm((p) => ({ ...p, [field]: e.target.value }))}
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        placeholder="••••••••"
+                      />
+                    </div>
+                  ))}
 
-              <Button type="submit">
-                Actualizar contraseña
-              </Button>
-            </form>
-          </div>
-        )}
+                  <MsgBox msg={passwordMsg} />
+
+                  <Button type="submit">
+                    Actualizar contraseña
+                  </Button>
+                </form>
+              </div>
+            )}
 
           </div>
         </div>
