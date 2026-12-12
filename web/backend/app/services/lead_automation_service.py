@@ -1071,7 +1071,7 @@ def procesar_chocolateo_no_contesto(force: bool = False) -> dict:
                         "ok": True,
                         "enabled": False,
                         "total_movidos": 0,
-                        "motivo": "Regla de Chocolateo deshabilitada en configuración",
+                        "motivo": "Reglamento Automático deshabilitado en configuración",
                     }
 
                 total_candidatos, candidates = _find_chocolateo_candidates(cur, config, limit=200)
@@ -1189,7 +1189,7 @@ def procesar_chocolateo_no_contesto(force: bool = False) -> dict:
 
                     if new_aid:
                         nota = (
-                            f"🔄 Chocolateo automático ({dias} días en {old_estado_nombre}): "
+                            f"🔄 Reglamento Automático ({dias} días en {old_estado_nombre}): "
                             f"retirado de {lead.get('asesor_nombre') or 'asesor anterior'} y reasignado a {new_anom}. "
                             f"Historial previo conservado."
                         )
@@ -1198,7 +1198,7 @@ def procesar_chocolateo_no_contesto(force: bool = False) -> dict:
                         reasignados += 1
                     else:
                         nota = (
-                            f"🔄 Chocolateo automático ({dias} días en {old_estado_nombre}): "
+                            f"🔄 Reglamento Automático ({dias} días en {old_estado_nombre}): "
                             f"retirado de {lead.get('asesor_nombre') or 'asesor anterior'} hacia Bolsa común. "
                             f"Historial previo conservado."
                         )
@@ -1233,7 +1233,7 @@ def procesar_chocolateo_no_contesto(force: bool = False) -> dict:
                         lead_full = (f"{lead.get('nombres') or ''} {lead.get('apellidos') or ''}".strip()) or f"Lead #{lid}"
                         notifications_to_send.append((
                             new_aid,
-                            {"lead_name": f"🔄 Chocolateo asignado: {lead_full} (tras {dias}d en {old_estado_nombre})", "lead_id": lid},
+                            {"lead_name": f"🔄 Reglamento Automático asignado: {lead_full} (tras {dias}d en {old_estado_nombre})", "lead_id": lid},
                             {"type": "chocolateo_asignado", "lead_id": str(lid)},
                         ))
 

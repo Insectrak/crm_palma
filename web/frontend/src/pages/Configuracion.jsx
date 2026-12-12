@@ -50,7 +50,7 @@ const TABS = [
   // Pipeline
   { id: 'estados', group: 'pipeline', label: 'Estados', icon: Tag, roles: ['admin', 'supervisor'], description: 'Estados configurables del ciclo de venta.' },
   { id: 'automatizaciones', group: 'pipeline', label: 'Automatización de estados', icon: Zap, roles: ['admin'], description: 'Reglas automáticas de cambio de estado por llamadas, WhatsApp o tiempo transcurrido.' },
-  { id: 'chocolateo', group: 'pipeline', label: 'Automatización regla (No contestó)', icon: RefreshCw, roles: ['admin'], description: 'Retiro y reasignación automática tras X días (ej. 30 días / 1 mes) en "No contestó", conservando el historial.' },
+  { id: 'chocolateo', group: 'pipeline', label: 'Reglamento Automático de estados', icon: RefreshCw, roles: ['admin'], description: 'Retiro y reasignación automática tras X días (ej. 30 días / 1 mes) en "No contestó", conservando el historial.' },
   { id: 'calidad', group: 'pipeline', label: 'Calidad', icon: Thermometer, roles: ['admin'], description: 'Clasificación de calidad de los leads.' },
   { id: 'fuentes', group: 'pipeline', label: 'Fuentes', icon: Globe, roles: ['admin'], description: 'Glosario cerrado oficial de orígenes (solo Marketing / Gerencia Comercial).' },
   { id: 'campanas', group: 'pipeline', label: 'Campañas', icon: Megaphone, roles: ['admin', 'supervisor'], description: 'Campañas de marketing asociadas a los leads.' },
@@ -6334,7 +6334,7 @@ function ChocolateoConfigSection() {
       })
       setEstados(res.data?.estados || [])
     } catch {
-      setMsg({ tipo: 'err', texto: 'No se pudo cargar la configuración de Chocolateo.' })
+      setMsg({ tipo: 'err', texto: 'No se pudo cargar la configuración del Reglamento Automático.' })
     } finally {
       setLoading(false)
     }
@@ -6360,7 +6360,7 @@ function ChocolateoConfigSection() {
     try {
       const res = await api.put('/api/settings/chocolateo', config)
       if (res.data?.config) setConfig(res.data.config)
-      setMsg({ tipo: 'ok', texto: 'Reglas de Chocolateo guardadas correctamente.' })
+      setMsg({ tipo: 'ok', texto: 'Reglas del Reglamento Automático guardadas correctamente.' })
       setTimeout(() => setMsg(null), 5000)
     } catch (err) {
       setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'No se pudo guardar la configuración.' })
@@ -6377,14 +6377,14 @@ function ChocolateoConfigSection() {
       const res = await api.post('/api/settings/chocolateo/preview')
       setPreviewData(res.data)
     } catch (err) {
-      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'Error al simular Chocolateo.' })
+      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'Error al simular el Reglamento Automático.' })
     } finally {
       setPreviewing(false)
     }
   }
 
   const handleRunNow = async () => {
-    if (!window.confirm('¿Deseas ejecutar el Chocolateo automático ahora mismo sobre los leads que cumplen las reglas?')) return
+    if (!window.confirm('¿Deseas ejecutar el Reglamento Automático ahora mismo sobre los leads que cumplen las reglas?')) return
     setRunning(true)
     setMsg(null)
     setRunResult(null)
@@ -6393,13 +6393,13 @@ function ChocolateoConfigSection() {
       const res = await api.post('/api/settings/chocolateo/run-now')
       setRunResult(res.data)
       if (res.data?.enabled === false) {
-        setMsg({ tipo: 'err', texto: 'El Chocolateo está pausado. Activa el interruptor y vuelve a ejecutar.' })
+        setMsg({ tipo: 'err', texto: 'El Reglamento Automático está pausado. Activa el interruptor y vuelve a ejecutar.' })
       } else {
-        setMsg({ tipo: 'ok', texto: `Chocolateo ejecutado. Leads retirados/reasignados: ${res.data?.total_movidos ?? 0}.` })
+        setMsg({ tipo: 'ok', texto: `Reglamento Automático ejecutado. Leads retirados/reasignados: ${res.data?.total_movidos ?? 0}.` })
       }
       setPreviewData(null)
     } catch (err) {
-      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'Error al ejecutar el Chocolateo.' })
+      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'Error al ejecutar el Reglamento Automático.' })
     } finally {
       setRunning(false)
     }
@@ -6409,7 +6409,7 @@ function ChocolateoConfigSection() {
     return (
       <div className="flex items-center justify-center py-16 gap-2 text-gray-500">
         <Loader size={18} className="animate-spin text-indigo-500" />
-        <span className="text-sm">Cargando reglas de Chocolateo...</span>
+        <span className="text-sm">Cargando reglas del Reglamento Automático...</span>
       </div>
     )
   }
@@ -6421,7 +6421,7 @@ function ChocolateoConfigSection() {
       <div>
         <div className="flex items-center gap-2">
           <RefreshCw size={20} className="text-indigo-600" />
-          <h2 className="text-base font-semibold text-gray-900">Automatización regla (No contestó)</h2>
+          <h2 className="text-base font-semibold text-gray-900">Reglamento Automático de estados (No contestó)</h2>
         </div>
         <p className="text-xs text-gray-500 mt-1">
           Retira automáticamente leads que permanecen estancados (por defecto 30 días / 1 mes) en estados de "No contestó"
@@ -6441,7 +6441,7 @@ function ChocolateoConfigSection() {
             <div className="flex items-center gap-2">
               <span className={`w-2.5 h-2.5 rounded-full ${isEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
               <span className="text-sm font-semibold text-gray-900">
-                Estado del Chocolateo Automático: {isEnabled ? 'ACTIVO' : 'PAUSADO'}
+                Estado del Reglamento Automático: {isEnabled ? 'ACTIVO' : 'PAUSADO'}
               </span>
             </div>
             <p className="text-xs text-gray-600">
@@ -6455,7 +6455,7 @@ function ChocolateoConfigSection() {
             <Switch
               checked={isEnabled}
               onChange={() => setConfig(prev => ({ ...prev, enabled: !prev.enabled }))}
-              ariaLabel="Activar regla automática de Chocolateo"
+              ariaLabel="Activar Reglamento Automático"
             />
           </div>
         </div>
@@ -6471,7 +6471,7 @@ function ChocolateoConfigSection() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="text-xs font-semibold text-gray-700 block mb-1">
-              Días en el estado para activar Chocolateo
+              Días en el estado para activar Reglamento Automático
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -6508,7 +6508,7 @@ function ChocolateoConfigSection() {
 
         <div>
           <label className="text-xs font-semibold text-gray-700 block mb-2">
-            Estados que entran al Chocolateo ({(config?.estado_ids || []).length} seleccionados)
+            Estados que entran al Reglamento Automático ({(config?.estado_ids || []).length} seleccionados)
           </label>
           <div className="flex flex-wrap gap-2">
             {estados.map(est => {
@@ -6688,13 +6688,13 @@ function ChocolateoConfigSection() {
           </Button>
           <Button type="button" variant="outline" onClick={handleRunNow} disabled={running || previewing || saving} className="gap-2 text-xs">
             {running ? <Loader size={14} className="animate-spin" /> : <Play size={14} className="text-indigo-600" />}
-            Ejecutar Chocolateo ahora
+            Ejecutar Reglamento Automático ahora
           </Button>
         </div>
 
         <Button type="button" onClick={handleSave} disabled={saving || running} className="gap-2">
           {saving ? <Loader size={14} className="animate-spin" /> : <CheckCircle size={15} />}
-          {saving ? 'Guardando...' : 'Guardar Reglas de Chocolateo'}
+          {saving ? 'Guardando...' : 'Guardar Reglamento Automático'}
         </Button>
       </div>
     </div>
