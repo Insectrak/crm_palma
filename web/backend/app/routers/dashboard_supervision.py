@@ -840,16 +840,61 @@ def get_resumen_supervision_control(
                               AND COALESCE(l.updated_at, l.created_at) <= NOW() - INTERVAL '24 hours'
                         ) AS no_gestionados_24h,
                         COUNT(*) FILTER (
-                            WHERE l.created_at >= %s AND l.created_at <= %s
-                              AND {NORMALIZED_STATE_EXPR} ~ '(reserv|separac)'
+                            WHERE {NORMALIZED_STATE_EXPR} ~ '(reserv|separac)'
+                              AND COALESCE(
+                                  (SELECT MAX(c_ce.created_at) FROM crm.contactos c_ce
+                                   WHERE c_ce.lead_id = l.id
+                                     AND c_ce.tipo_contacto = 'cambio_estado'
+                                     AND TRANSLATE(LOWER(COALESCE(c_ce.notas, '')), 'áéíóúüñ', 'aeiouun') ~ '(reserv|separac)'),
+                                  l.updated_at,
+                                  l.created_at
+                              ) >= %s
+                              AND COALESCE(
+                                  (SELECT MAX(c_ce.created_at) FROM crm.contactos c_ce
+                                   WHERE c_ce.lead_id = l.id
+                                     AND c_ce.tipo_contacto = 'cambio_estado'
+                                     AND TRANSLATE(LOWER(COALESCE(c_ce.notas, '')), 'áéíóúüñ', 'aeiouun') ~ '(reserv|separac)'),
+                                  l.updated_at,
+                                  l.created_at
+                              ) <= %s
                         ) AS separaciones_periodo,
                         COUNT(*) FILTER (
-                            WHERE l.created_at >= %s AND l.created_at <= %s
-                              AND {NORMALIZED_STATE_EXPR} ~ '(ganad|matricul|venta concretad|cierr|inscrit)'
+                            WHERE {NORMALIZED_STATE_EXPR} ~ '(ganad|matricul|venta concretad|cierr|inscrit)'
+                              AND COALESCE(
+                                  (SELECT MAX(c_ce.created_at) FROM crm.contactos c_ce
+                                   WHERE c_ce.lead_id = l.id
+                                     AND c_ce.tipo_contacto = 'cambio_estado'
+                                     AND TRANSLATE(LOWER(COALESCE(c_ce.notas, '')), 'áéíóúüñ', 'aeiouun') ~ '(ganad|matricul|venta concretad|cierr|inscrit)'),
+                                  l.updated_at,
+                                  l.created_at
+                              ) >= %s
+                              AND COALESCE(
+                                  (SELECT MAX(c_ce.created_at) FROM crm.contactos c_ce
+                                   WHERE c_ce.lead_id = l.id
+                                     AND c_ce.tipo_contacto = 'cambio_estado'
+                                     AND TRANSLATE(LOWER(COALESCE(c_ce.notas, '')), 'áéíóúüñ', 'aeiouun') ~ '(ganad|matricul|venta concretad|cierr|inscrit)'),
+                                  l.updated_at,
+                                  l.created_at
+                              ) <= %s
                         ) AS ventas_periodo,
                         COUNT(*) FILTER (
-                            WHERE l.created_at >= %s AND l.created_at <= %s
-                              AND {NORMALIZED_STATE_EXPR} ~ '(ganad|matricul|reserv|separac|venta concretad|cierr|inscrit)'
+                            WHERE {NORMALIZED_STATE_EXPR} ~ '(ganad|matricul|reserv|separac|venta concretad|cierr|inscrit)'
+                              AND COALESCE(
+                                  (SELECT MAX(c_ce.created_at) FROM crm.contactos c_ce
+                                   WHERE c_ce.lead_id = l.id
+                                     AND c_ce.tipo_contacto = 'cambio_estado'
+                                     AND TRANSLATE(LOWER(COALESCE(c_ce.notas, '')), 'áéíóúüñ', 'aeiouun') ~ '(ganad|matricul|reserv|separac|venta concretad|cierr|inscrit)'),
+                                  l.updated_at,
+                                  l.created_at
+                              ) >= %s
+                              AND COALESCE(
+                                  (SELECT MAX(c_ce.created_at) FROM crm.contactos c_ce
+                                   WHERE c_ce.lead_id = l.id
+                                     AND c_ce.tipo_contacto = 'cambio_estado'
+                                     AND TRANSLATE(LOWER(COALESCE(c_ce.notas, '')), 'áéíóúüñ', 'aeiouun') ~ '(ganad|matricul|reserv|separac|venta concretad|cierr|inscrit)'),
+                                  l.updated_at,
+                                  l.created_at
+                              ) <= %s
                         ) AS matriculas_periodo,
                         COUNT(*) FILTER (
                             WHERE ({clasif_case}) IN {ESTADOS_GESTION_KEYS}

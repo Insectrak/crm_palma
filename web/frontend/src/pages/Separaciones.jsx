@@ -118,6 +118,8 @@ export default function Separaciones({ embedded = false }) {
   const [editingRow, setEditingRow] = useState(null)
   const [savingForm, setSavingForm] = useState(false)
   const [lotesDisponibles, setLotesDisponibles] = useState([])
+  const [leadQuery, setLeadQuery] = useState('')
+  const [leadOptions, setLeadOptions] = useState([])
   const [formState, setFormState] = useState({
     tipo: 'separacion',
     anio: 2026,
@@ -126,6 +128,8 @@ export default function Separaciones({ embedded = false }) {
     proyecto: '',
     lote: '',
     lote_id: '',
+    lead_id: '',
+    validar_docs: false,
     distrito_cliente: '',
     fecha_ingreso: '',
     fecha_vencimiento: '',
@@ -138,6 +142,19 @@ export default function Separaciones({ embedded = false }) {
   useEffect(() => {
     api.get('/api/lotes-inventario').then(r => setLotesDisponibles(r.data?.items || [])).catch(() => { })
   }, [])
+
+  useEffect(() => {
+    if (!showFormModal || !leadQuery || leadQuery.trim().length < 2) {
+      setLeadOptions([])
+      return
+    }
+    const timer = setTimeout(() => {
+      api.get('/api/leads', { params: { search: leadQuery.trim(), limit: 8 } })
+        .then(r => setLeadOptions(r.data?.items || r.data?.data || []))
+        .catch(() => setLeadOptions([]))
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [leadQuery, showFormModal])
 
   const [showDriveCfgModal, setShowDriveCfgModal] = useState(false)
   const [driveUrlDraft, setDriveUrlDraft] = useState('')
@@ -308,6 +325,8 @@ export default function Separaciones({ embedded = false }) {
     }
     const nowLimaStr = new Date().toLocaleDateString('es-PE', { timeZone: 'America/Lima' })
     setEditingRow(null)
+    setLeadQuery('')
+    setLeadOptions([])
     setFormState({
       tipo: defaultTipo,
       anio: defaultAnio,
@@ -316,6 +335,8 @@ export default function Separaciones({ embedded = false }) {
       proyecto: '',
       lote: '',
       lote_id: '',
+      lead_id: '',
+      validar_docs: false,
       distrito_cliente: '',
       fecha_ingreso: defaultTipo === 'separacion' ? nowLimaStr : '',
       fecha_vencimiento: '',
@@ -329,6 +350,8 @@ export default function Separaciones({ embedded = false }) {
 
   const handleOpenEdit = (row) => {
     setEditingRow(row)
+    setLeadQuery(row.lead_id ? `Lead #${row.lead_id}` : '')
+    setLeadOptions([])
     setFormState({
       tipo: row.tipo || 'separacion',
       anio: row.anio || 2026,
@@ -337,6 +360,8 @@ export default function Separaciones({ embedded = false }) {
       proyecto: row.proyecto || '',
       lote: row.lote || '',
       lote_id: row.lote_id ? String(row.lote_id) : '',
+      lead_id: row.lead_id ? String(row.lead_id) : '',
+      validar_docs: false,
       distrito_cliente: row.distrito_cliente || '',
       fecha_ingreso: row.fecha_ingreso || '',
       fecha_vencimiento: row.fecha_vencimiento || '',
@@ -361,6 +386,8 @@ export default function Separaciones({ embedded = false }) {
         anio: Number(formState.anio),
         mes: Number(formState.mes),
         lote_id: formState.lote_id ? Number(formState.lote_id) : null,
+        lead_id: formState.lead_id ? Number(formState.lead_id) : null,
+        validar_docs: Boolean(formState.validar_docs),
       }
       if (editingRow) {
         await api.patch(`/api/separaciones/${editingRow.id}`, payload)
@@ -874,10 +901,12 @@ export default function Separaciones({ embedded = false }) {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-[#0b101b] text-slate-500 font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
+                  <th className="py-3 px-3">Código</th>
                   <th className="py-3 px-3">Mes</th>
                   <th className="py-3 px-3">Asesor</th>
                   <th className="py-3 px-3">Proyecto</th>
                   <th className="py-3 px-3">Lote</th>
+                  <th className="py-3 px-3">Distrito</th>
                   <th className="py-3 px-3">Ingreso</th>
                   <th className="py-3 px-3">Vencimiento</th>
                   <th className="py-3 px-3">Monto</th>
@@ -890,6 +919,9 @@ export default function Separaciones({ embedded = false }) {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {separacionesList.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                    <td className="py-2.5 px-3 font-mono text-[11px] font-bold text-indigo-700 whitespace-nowrap">
+                      {r.codigo_correlativo || `SEP-${r.id}`}
+                    </td>
                     <td className="py-2.5 px-3 font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {r.mes_nombre} {r.anio}
                     </td>
@@ -898,6 +930,7 @@ export default function Separaciones({ embedded = false }) {
                     </td>
                     <td className="py-2.5 px-3">{r.proyecto || '—'}</td>
                     <td className="py-2.5 px-3 font-mono font-bold">{r.lote || '—'}</td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{r.distrito_cliente || '—'}</td>
                     <td className="py-2.5 px-3 whitespace-nowrap">{r.fecha_ingreso || '—'}</td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
@@ -966,7 +999,7 @@ export default function Separaciones({ embedded = false }) {
                 ))}
                 {!loading && separacionesList.length === 0 && (
                   <tr>
-                    <td colSpan={11} className="py-10 text-center text-slate-400">
+                    <td colSpan={13} className="py-10 text-center text-slate-400">
                       No hay separaciones para mostrar con los filtros actuales.
                     </td>
                   </tr>
@@ -982,9 +1015,11 @@ export default function Separaciones({ embedded = false }) {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-[#0b101b] text-slate-500 font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
+                  <th className="py-3 px-3">Código</th>
                   <th className="py-3 px-4">Mes</th>
                   <th className="py-3 px-3">Proyecto</th>
                   <th className="py-3 px-3">Lote</th>
+                  <th className="py-3 px-3">Distrito</th>
                   <th className="py-3 px-3">Estrategia / Fuente</th>
                   <th className="py-3 px-3">Asesor</th>
                   <th className="py-3 px-3">Estado</th>
@@ -995,11 +1030,15 @@ export default function Separaciones({ embedded = false }) {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {cierresList.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                    <td className="py-2.5 px-3 font-mono text-[11px] font-bold text-indigo-700 whitespace-nowrap">
+                      {r.codigo_correlativo || `CIE-${r.id}`}
+                    </td>
                     <td className="py-2.5 px-4 font-semibold text-slate-600 dark:text-slate-300">
                       {r.mes_nombre} {r.anio}
                     </td>
                     <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-white">{r.proyecto || '—'}</td>
                     <td className="py-2.5 px-3 font-mono font-bold">{r.lote || '—'}</td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{r.distrito_cliente || '—'}</td>
                     <td className="py-2.5 px-3">{r.estrategia || '—'}</td>
                     <td className="py-2.5 px-3">{r.asesor || '—'}</td>
                     <td className="py-2.5 px-3">
@@ -1032,7 +1071,7 @@ export default function Separaciones({ embedded = false }) {
                 ))}
                 {!loading && cierresList.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="py-10 text-center text-slate-400">
+                    <td colSpan={10} className="py-10 text-center text-slate-400">
                       No hay cierres registrados para este filtro.
                     </td>
                   </tr>
@@ -1346,7 +1385,7 @@ export default function Separaciones({ embedded = false }) {
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveForm}
-            className="bg-white dark:bg-[#121a29] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-xl p-5 space-y-4"
+            className="bg-white dark:bg-[#121a29] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 space-y-4"
           >
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-base font-bold">
@@ -1389,6 +1428,69 @@ export default function Separaciones({ embedded = false }) {
                     <option key={m.num} value={m.num}>{m.label}</option>
                   ))}
                 </select>
+              </div>
+
+              <div className="sm:col-span-3 relative">
+                <label className="block font-semibold mb-1">
+                  Lead del CRM vinculado {formState.lead_id && <span className="text-indigo-600">(ID #{formState.lead_id})</span>}
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={leadQuery}
+                    onChange={(e) => {
+                      setLeadQuery(e.target.value)
+                      if (!e.target.value) setFormState(p => ({ ...p, lead_id: '' }))
+                    }}
+                    placeholder="Buscar cliente por nombre, teléfono o DNI para enlazar con Legal y Comisiones..."
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                  />
+                  {formState.lead_id && (
+                    <button
+                      type="button"
+                      onClick={() => { setFormState(p => ({ ...p, lead_id: '' })); setLeadQuery(''); setLeadOptions([]) }}
+                      className="px-2.5 py-1 rounded-xl border text-xs text-slate-500 hover:bg-slate-100"
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+                {leadOptions.length > 0 && (
+                  <div className="mt-1 border rounded-xl bg-white dark:bg-slate-900 shadow-lg max-h-40 overflow-y-auto divide-y">
+                    {leadOptions.map(ld => (
+                      <button
+                        key={ld.id}
+                        type="button"
+                        onClick={() => {
+                          const fullName = `${ld.nombres || ''} ${ld.apellidos || ''}`.trim() || `Lead #${ld.id}`
+                          setFormState(p => ({
+                            ...p,
+                            lead_id: String(ld.id),
+                            asesor: p.asesor || ld.asesor_nombre || '',
+                            distrito_cliente: p.distrito_cliente || ld.ciudad || '',
+                            estrategia: p.estrategia || ld.fuente_nombre || '',
+                          }))
+                          setLeadQuery(`${fullName} (#${ld.id})`)
+                          setLeadOptions([])
+                        }}
+                        className="w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-xs flex justify-between"
+                      >
+                        <span className="font-semibold">{ld.nombres || ''} {ld.apellidos || ''}</span>
+                        <span className="font-mono text-slate-400">{ld.telefono || ld.dni || `#${ld.id}`}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {!editingRow && formState.tipo === 'separacion' && formState.lead_id && (
+                  <label className="flex items-center gap-2 mt-1.5 text-[11px] font-medium text-emerald-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formState.validar_docs)}
+                      onChange={(e) => setFormState(p => ({ ...p, validar_docs: e.target.checked }))}
+                    />
+                    Exigir los 3 documentos obligatorios (DNI, Voucher y Recibo firmado por cliente) cargados en el lead
+                  </label>
+                )}
               </div>
 
               <div>

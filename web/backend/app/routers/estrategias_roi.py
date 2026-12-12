@@ -6,11 +6,14 @@ from __future__ import annotations
 
 import calendar
 import logging
+import os
 from datetime import date
+from pathlib import Path
+import re
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, Field
 
@@ -22,7 +25,8 @@ from app.database import get_db
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/estrategias-roi", tags=["ROI, Evaluación CRM y Recursos"])
 
-MAX_RESOURCE_BYTES = 15 * 1024 * 1024
+MAX_RESOURCE_BYTES = 100 * 1024 * 1024  # 100 MB por archivo de recurso comercial
+UPLOADS_RECURSOS_DIR = Path(os.environ.get("UPLOADS_RESPALDO_DIR", "/app/uploads_respaldo")) / "Recursos"
 
 
 class InversionCreateIn(BaseModel):
@@ -731,7 +735,8 @@ def get_comisiones_gerencia(
                     COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'cierre' AND l.tipo_cierre = 'Con segunda voz'), 0)::float AS volumen_segunda_voz,
                     COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'separacion'), 0)::float AS volumen_separaciones
                 FROM crm.separaciones_registros sr
-                LEFT JOIN crm.leads l ON l.id = sr.lead_id
+                LEFT JOIN crm.lotes_inventario li ON li.id = sr.lote_id
+                LEFT JOIN crm.leads l ON l.id = COALESCE(sr.lead_id, li.lead_id)
                 WHERE sr.activo = TRUE AND sr.anio = %s AND sr.mes = %s {legal_filter}
                 GROUP BY COALESCE(NULLIF(TRIM(sr.asesor), ''), 'Sin asignar')
                 ORDER BY volumen_ventas DESC, ventas DESC
@@ -768,7 +773,8 @@ def get_comisiones_gerencia(
                     COUNT(*) FILTER (WHERE sr.tipo = 'cierre' AND COALESCE(l.legal_estado, 'sin_enviar') <> 'aprobado')::int AS pendientes_count,
                     COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'cierre' AND COALESCE(l.legal_estado, 'sin_enviar') <> 'aprobado'), 0)::float AS pendientes_volumen
                 FROM crm.separaciones_registros sr
-                LEFT JOIN crm.leads l ON l.id = sr.lead_id
+                LEFT JOIN crm.lotes_inventario li ON li.id = sr.lote_id
+                LEFT JOIN crm.leads l ON l.id = COALESCE(sr.lead_id, li.lead_id)
                 WHERE sr.activo = TRUE AND sr.anio = %s AND sr.mes = %s
                 """,
                 (y, m),
@@ -818,7 +824,7 @@ def list_recursos_comerciales(
                 f"""
                 SELECT id, titulo, categoria, proyecto, descripcion, url,
                        archivo_nombre, archivo_mime, archivo_bytes,
-                       (archivo_contenido IS NOT NULL) AS tiene_archivo,
+                       (archivo_contenido IS NOT NULL OR storage_path IS NOT NULL) AS tiene_archivo,
                        orden, created_at::text AS created_at
                 FROM crm.recursos_comerciales
                 WHERE {' AND '.join(where)}
@@ -847,10 +853,11 @@ async def create_recurso_comercial(
     file_name = None
     file_mime = None
     file_size = None
+    storage_path = None
     if file is not None:
         file_bytes = await file.read()
         if len(file_bytes) > MAX_RESOURCE_BYTES:
-            raise HTTPException(status_code=400, detail="El archivo supera 15 MB")
+            raise HTTPException(status_code=400, detail="El archivo supera 100 MB")
         if file_bytes:
             file_name = file.filename
             file_mime = file.content_type or "application/octet-stream"
@@ -859,24 +866,41 @@ async def create_recurso_comercial(
             file_bytes = None
 
     if not (url and url.strip()) and file_bytes is None:
-        raise HTTPException(status_code=400, detail="Debe ingresar una URL o adjuntar un archivo")
+        if cat in ("speech", "otro") and descripcion and descripcion.strip():
+            pass
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Debe ingresar una URL, adjuntar un archivo o escribir el texto del Speech en la descripción.",
+            )
 
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SELECT nextval(pg_get_serial_sequence('crm.recursos_comerciales', 'id')) AS nid")
+            new_id = int(cur.fetchone()["nid"])
+
+            if file_bytes is not None:
+                UPLOADS_RECURSOS_DIR.mkdir(parents=True, exist_ok=True)
+                safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", (file_name or "recurso.bin").strip())[:120] or "recurso.bin"
+                dest = UPLOADS_RECURSOS_DIR / f"REC-{new_id:05d}_{safe_name}"
+                dest.write_bytes(file_bytes)
+                storage_path = str(dest)
+
             cur.execute(
                 """
                 INSERT INTO crm.recursos_comerciales (
-                    titulo, categoria, proyecto, descripcion, url,
-                    archivo_nombre, archivo_mime, archivo_bytes, archivo_contenido, created_by
+                    id, titulo, categoria, proyecto, descripcion, url,
+                    archivo_nombre, archivo_mime, archivo_bytes, archivo_contenido, storage_path, created_by
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::uuid)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NULL, %s, %s::uuid)
                 RETURNING id, titulo, categoria, proyecto, url, archivo_nombre
                 """,
                 (
+                    new_id,
                     titulo.strip(), cat, proyecto.strip() if proyecto else None,
                     descripcion.strip() if descripcion else None,
                     url.strip() if url else None,
-                    file_name, file_mime, file_size, file_bytes, user.user_id,
+                    file_name, file_mime, file_size, storage_path, user.user_id,
                 ),
             )
             created = dict(cur.fetchone())
@@ -889,17 +913,27 @@ def download_recurso_archivo(recurso_id: int, current_user: TokenData = Depends(
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                "SELECT archivo_nombre, archivo_mime, archivo_contenido FROM crm.recursos_comerciales WHERE id = %s AND activo = TRUE",
+                "SELECT archivo_nombre, archivo_mime, archivo_contenido, storage_path FROM crm.recursos_comerciales WHERE id = %s AND activo = TRUE",
                 (recurso_id,),
             )
             r = cur.fetchone()
-            if not r or not r.get("archivo_contenido"):
+            if not r:
                 raise HTTPException(status_code=404, detail="Archivo no encontrado")
-    return Response(
-        content=bytes(r["archivo_contenido"]),
-        media_type=r["archivo_mime"] or "application/octet-stream",
-        headers={"Content-Disposition": f'inline; filename="{r["archivo_nombre"]}"'},
-    )
+    sp = r.get("storage_path")
+    if sp and Path(sp).is_file():
+        return FileResponse(
+            path=sp,
+            media_type=r["archivo_mime"] or "application/octet-stream",
+            filename=r["archivo_nombre"] or "recurso",
+            content_disposition_type="inline",
+        )
+    if r.get("archivo_contenido") is not None:
+        return Response(
+            content=bytes(r["archivo_contenido"]),
+            media_type=r["archivo_mime"] or "application/octet-stream",
+            headers={"Content-Disposition": f'inline; filename="{r["archivo_nombre"]}"'},
+        )
+    raise HTTPException(status_code=404, detail="Archivo no encontrado")
 
 
 @router.delete("/recursos/{recurso_id}")

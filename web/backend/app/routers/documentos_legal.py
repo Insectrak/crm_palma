@@ -13,13 +13,15 @@ import logging
 import os
 from pathlib import Path
 import re
+import tempfile
 from typing import Optional
 import zipfile
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, Response
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from app.auth.jwt import get_current_user
 from app.auth.permissions import can_view_all_data, has_permission
@@ -339,44 +341,51 @@ def delete_documento(doc_id: int, current_user: TokenData = Depends(get_current_
 
 @router.get("/respaldo-zip")
 def download_respaldo_zip(current_user: TokenData = Depends(get_current_user)):
-    """Exporta un archivo ZIP con todas las carpetas de respaldo organizadas por módulo y expediente."""
+    """Exporta un archivo ZIP en archivo temporal (sin saturar RAM) con todas las carpetas de respaldo por módulo y expediente."""
     if not (_can_review_legal(current_user) or current_user.role in ("admin", "supervisor")):
         raise HTTPException(status_code=403, detail="Solo Legal, Supervisores o Gerencia pueden descargar el respaldo.")
 
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        if UPLOADS_ROOT.exists():
-            for file_path in sorted(UPLOADS_ROOT.rglob("*")):
-                if file_path.is_file():
-                    zf.write(file_path, arcname=str(file_path.relative_to(UPLOADS_ROOT)).replace("\\", "/"))
-        # Incluir también archivos heredados almacenados únicamente en PostgreSQL BYTEA
-        with get_db() as conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute(
-                    """
-                    SELECT id, lead_id, etapa, tipo_documento, nombre_archivo,
-                           codigo_correlativo, carpeta_modulo, contenido
-                    FROM crm.lead_documentos
-                    WHERE storage_path IS NULL AND contenido IS NOT NULL
-                    ORDER BY id ASC
-                    """
-                )
-                for row in cur.fetchall():
-                    carpeta = row.get("carpeta_modulo")
-                    if not carpeta:
-                        carpeta, pref = _resolve_folder_and_prefix(row["etapa"], row["tipo_documento"])
-                    else:
-                        _, pref = _resolve_folder_and_prefix(row["etapa"], row["tipo_documento"])
-                    cod = row.get("codigo_correlativo") or f"{pref}-{row['id']:05d}"
-                    arc = f"{carpeta}/EXP-{int(row['lead_id']):06d}/{cod}_{_safe_filename(row['nombre_archivo'])}"
-                    zf.writestr(arc, bytes(row["contenido"]))
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+    tmp_path = tmp.name
+    tmp.close()
 
-    buf.seek(0)
+    try:
+        with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            if UPLOADS_ROOT.exists():
+                for file_path in sorted(UPLOADS_ROOT.rglob("*")):
+                    if file_path.is_file():
+                        zf.write(file_path, arcname=str(file_path.relative_to(UPLOADS_ROOT)).replace("\\", "/"))
+            # Incluir también archivos heredados almacenados únicamente en PostgreSQL BYTEA
+            with get_db() as conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    cur.execute(
+                        """
+                        SELECT id, lead_id, etapa, tipo_documento, nombre_archivo,
+                               codigo_correlativo, carpeta_modulo, contenido
+                        FROM crm.lead_documentos
+                        WHERE storage_path IS NULL AND contenido IS NOT NULL
+                        ORDER BY id ASC
+                        """
+                    )
+                    for row in cur.fetchall():
+                        carpeta = row.get("carpeta_modulo")
+                        if not carpeta:
+                            carpeta, pref = _resolve_folder_and_prefix(row["etapa"], row["tipo_documento"])
+                        else:
+                            _, pref = _resolve_folder_and_prefix(row["etapa"], row["tipo_documento"])
+                        cod = row.get("codigo_correlativo") or f"{pref}-{row['id']:05d}"
+                        arc = f"{carpeta}/EXP-{int(row['lead_id']):06d}/{cod}_{_safe_filename(row['nombre_archivo'])}"
+                        zf.writestr(arc, bytes(row["contenido"]))
+    except Exception:
+        Path(tmp_path).unlink(missing_ok=True)
+        raise
+
     stamp = datetime.utcnow().strftime("%Y%m%d_%H%M")
-    return StreamingResponse(
-        buf,
+    return FileResponse(
+        path=tmp_path,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="respaldo_documental_{stamp}.zip"'},
+        filename=f"respaldo_documental_{stamp}.zip",
+        background=BackgroundTask(lambda p=tmp_path: Path(p).unlink(missing_ok=True)),
     )
 
 

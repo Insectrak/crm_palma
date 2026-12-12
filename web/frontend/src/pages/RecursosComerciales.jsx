@@ -27,7 +27,10 @@ export default function RecursosComerciales() {
   const [groupByProject, setGroupByProject] = useState(true)
   const [presentationMode, setPresentationMode] = useState(false)
   const [activeSlide, setActiveSlide] = useState(null)
+  const [previewBlobUrl, setPreviewBlobUrl] = useState(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
   const [showModal, setShowModal] = useState(false)
+  const [saveErr, setSaveErr] = useState('')
   const [copiedId, setCopiedId] = useState(null)
   const [form, setForm] = useState({ titulo: '', categoria: 'brochure', proyecto: '', descripcion: '', url: '', file: null })
 
@@ -41,6 +44,33 @@ export default function RecursosComerciales() {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  useEffect(() => {
+    let revoked = false
+    let currentObjUrl = null
+    if (!presentationMode || !activeSlide || !activeSlide.tiene_archivo) {
+      setPreviewBlobUrl(null)
+      return undefined
+    }
+    setPreviewLoading(true)
+    api.get(`/api/estrategias-roi/recursos/${activeSlide.id}/archivo`, { responseType: 'blob' })
+      .then((res) => {
+        if (revoked) return
+        const mime = activeSlide.archivo_mime || res.headers['content-type'] || 'application/pdf'
+        currentObjUrl = URL.createObjectURL(new Blob([res.data], { type: mime }))
+        setPreviewBlobUrl(currentObjUrl)
+      })
+      .catch(() => {
+        if (!revoked) setPreviewBlobUrl(null)
+      })
+      .finally(() => {
+        if (!revoked) setPreviewLoading(false)
+      })
+    return () => {
+      revoked = true
+      if (currentObjUrl) URL.revokeObjectURL(currentObjUrl)
+    }
+  }, [presentationMode, activeSlide])
 
   const proyectosList = useMemo(
     () => Array.from(new Set(items.map(i => (i.proyecto || '').trim()).filter(Boolean))).sort(),
@@ -65,6 +95,7 @@ export default function RecursosComerciales() {
 
   const handleSave = async (e) => {
     e.preventDefault()
+    setSaveErr('')
     const fd = new FormData()
     fd.append('titulo', form.titulo)
     fd.append('categoria', form.categoria)
@@ -72,10 +103,14 @@ export default function RecursosComerciales() {
     if (form.descripcion) fd.append('descripcion', form.descripcion)
     if (form.url) fd.append('url', form.url)
     if (form.file) fd.append('file', form.file)
-    await api.post('/api/estrategias-roi/recursos', fd)
-    setShowModal(false)
-    setForm({ titulo: '', categoria: 'brochure', proyecto: '', descripcion: '', url: '', file: null })
-    loadData()
+    try {
+      await api.post('/api/estrategias-roi/recursos', fd)
+      setShowModal(false)
+      setForm({ titulo: '', categoria: 'brochure', proyecto: '', descripcion: '', url: '', file: null })
+      loadData()
+    } catch (err) {
+      setSaveErr(err?.response?.data?.detail || 'No se pudo guardar el recurso.')
+    }
   }
 
   const handleDelete = async (id) => {
@@ -306,19 +341,42 @@ export default function RecursosComerciales() {
                   <a href={activeSlide.url} target="_blank" rel="noreferrer" className="text-indigo-400 underline">Abrir enlace directo en nueva pestaña</a>
                 </div>
               </div>
+            ) : activeSlide.tiene_archivo ? (
+              <div className="w-full h-full flex flex-col gap-3">
+                {previewLoading ? (
+                  <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">Cargando vista previa...</div>
+                ) : previewBlobUrl && (activeSlide.archivo_mime || '').startsWith('image/') ? (
+                  <div className="flex-1 flex items-center justify-center overflow-auto bg-slate-900 rounded-xl border border-slate-800 p-3">
+                    <img src={previewBlobUrl} alt={activeSlide.titulo} className="max-h-[78vh] max-w-full object-contain rounded" />
+                  </div>
+                ) : previewBlobUrl ? (
+                  <iframe
+                    title={activeSlide.titulo}
+                    src={previewBlobUrl}
+                    className="w-full flex-1 rounded-xl border border-slate-800 bg-white min-h-[75vh]"
+                  />
+                ) : (
+                  <div className="max-w-2xl mx-auto w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+                    <h2 className="text-xl font-bold">{activeSlide.titulo}</h2>
+                    {activeSlide.descripcion && <p className="text-sm text-slate-200 whitespace-pre-line">{activeSlide.descripcion}</p>}
+                  </div>
+                )}
+                <div className="text-xs text-slate-400 flex items-center justify-between">
+                  <span>{activeSlide.descripcion || activeSlide.archivo_nombre || ''}</span>
+                  <Button
+                    size="sm"
+                    onClick={() => openAuthenticatedFile(`/api/estrategias-roi/recursos/${activeSlide.id}/archivo`, { filename: activeSlide.archivo_nombre || 'recurso' })}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    <Download size={14} className="mr-1.5" /> Descargar ({activeSlide.archivo_nombre})
+                  </Button>
+                </div>
+              </div>
             ) : (
               <div className="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
                 <h2 className="text-xl font-bold">{activeSlide.titulo}</h2>
                 {activeSlide.descripcion && (
                   <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">{activeSlide.descripcion}</p>
-                )}
-                {activeSlide.tiene_archivo && (
-                  <Button
-                    onClick={() => openAuthenticatedFile(`/api/estrategias-roi/recursos/${activeSlide.id}/archivo`, { filename: activeSlide.archivo_nombre || 'recurso' })}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                  >
-                    <Download size={14} className="mr-1.5" /> Abrir Archivo Adjunto ({activeSlide.archivo_nombre})
-                  </Button>
                 )}
               </div>
             )}
@@ -339,12 +397,19 @@ export default function RecursosComerciales() {
             </div>
             <Input type="url" placeholder="URL externa / video / tour (opcional)" value={form.url} onChange={e => setForm(p => ({ ...p, url: e.target.value }))} />
             <div>
-              <label className="text-xs font-semibold block mb-1">O adjuntar archivo (Brochure PDF, Plano, Lista)</label>
+              <label className="text-xs font-semibold block mb-1">O adjuntar archivo hasta 100 MB (Brochure PDF, Plano, Imagen, Lista)</label>
               <input type="file" onChange={e => setForm(p => ({ ...p, file: e.target.files?.[0] || null }))} className="text-xs w-full" />
             </div>
-            <textarea placeholder="Descripción corta" value={form.descripcion} onChange={e => setForm(p => ({ ...p, descripcion: e.target.value }))} rows={2} className="w-full text-sm border rounded-md p-2" />
+            <textarea
+              placeholder={form.categoria === 'speech' ? 'Texto del Speech de Ventas (guion para leer o proyectar)...' : 'Descripción corta'}
+              value={form.descripcion}
+              onChange={e => setForm(p => ({ ...p, descripcion: e.target.value }))}
+              rows={form.categoria === 'speech' ? 4 : 2}
+              className="w-full text-sm border rounded-md p-2"
+            />
+            {saveErr && <div className="p-2 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs">{saveErr}</div>}
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setShowModal(false)}>Cancelar</Button>
+              <Button type="button" variant="outline" onClick={() => { setShowModal(false); setSaveErr('') }}>Cancelar</Button>
               <Button type="submit">Guardar Recurso</Button>
             </div>
           </form>

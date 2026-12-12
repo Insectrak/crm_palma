@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import LoadingSpinner from '@/components/shared/LoadingSpinner'
 import LeadSummaryPopover from '@/components/leads/LeadSummaryPopover'
+import useAuthStore from '@/store/authStore'
 import api from '@/lib/api'
 
 /**
@@ -125,7 +126,10 @@ function getOrigenMeta(origen) {
 }
 
 export default function LeadHistorialCambios({ leadId, onCountUpdate }) {
+  const { user } = useAuthStore()
+  const canSeeInteraccionesAudit = user?.role === 'admin' || user?.role === 'supervisor'
   const [items, setItems] = useState([])
+  const [interaccionesAudit, setInteraccionesAudit] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [error, setError] = useState(null)
@@ -139,9 +143,14 @@ export default function LeadHistorialCambios({ leadId, onCountUpdate }) {
     setError(null)
 
     try {
-      const res = await api.get(`/api/leads/${leadId}/historial-cambios?limit=300`)
+      const requests = [api.get(`/api/leads/${leadId}/historial-cambios?limit=300`)]
+      if (canSeeInteraccionesAudit) {
+        requests.push(api.get(`/api/leads/${leadId}/contactos/audit`).catch(() => ({ data: { items: [] } })))
+      }
+      const [res, auditRes] = await Promise.all(requests)
       const fetchedItems = res.data?.items || []
       setItems(fetchedItems)
+      if (auditRes) setInteraccionesAudit(auditRes.data?.items || [])
       if (onCountUpdate) {
         onCountUpdate(fetchedItems.length)
       }
@@ -151,7 +160,7 @@ export default function LeadHistorialCambios({ leadId, onCountUpdate }) {
       setIsLoading(false)
       setIsRefreshing(false)
     }
-  }, [leadId, onCountUpdate])
+  }, [leadId, onCountUpdate, canSeeInteraccionesAudit])
 
   useEffect(() => {
     fetchHistory()
@@ -555,6 +564,54 @@ export default function LeadHistorialCambios({ leadId, onCountUpdate }) {
           )}
         </CardContent>
       </Card>
+
+      {canSeeInteraccionesAudit && (
+        <Card className="border-gray-200/80 shadow-xs bg-white dark:bg-slate-900">
+          <CardHeader className="pb-3 pt-4 px-4 sm:px-6 border-b border-gray-100 dark:border-slate-800">
+            <CardTitle className="text-sm font-bold text-gray-900 dark:text-slate-100 flex items-center gap-2">
+              <ShieldCheck size={16} className="text-emerald-600" />
+              Bitácora Inalterable de Contactos, Citas y Llamadas
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                {interaccionesAudit.length} eventos
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 sm:p-6">
+            {interaccionesAudit.length === 0 ? (
+              <p className="text-xs text-gray-500 text-center py-4">
+                Aún no hay eventos registrados en la bitácora inalterable de interacciones para este lead.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {interaccionesAudit.map((ev) => {
+                  const snap = ev.snapshot_after || ev.snapshot_before || {}
+                  const badgeCls = ev.accion === 'DELETE'
+                    ? 'bg-rose-100 text-rose-700 border-rose-200'
+                    : (ev.accion === 'UPDATE' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-emerald-100 text-emerald-800 border-emerald-200')
+                  return (
+                    <div key={ev.id} className="p-2.5 rounded-lg border border-gray-100 dark:border-slate-800 text-xs flex flex-col gap-1 bg-slate-50/70 dark:bg-slate-800/30">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className={`px-1.5 py-0.5 rounded font-bold border text-[10px] ${badgeCls}`}>{ev.accion}</span>
+                          <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{ev.tabla} #{ev.registro_id}</span>
+                          <span className="text-slate-500">{ev.asesor_nombre || 'Sistema'}</span>
+                        </div>
+                        <span className="text-[11px] text-slate-400">{formatDateTime(ev.created_at)}</span>
+                      </div>
+                      <div className="text-slate-600 dark:text-slate-300">
+                        {snap.tipo_contacto && <span className="mr-2"><b>Tipo:</b> {snap.tipo_cita || snap.tipo_contacto}</span>}
+                        {snap.resultado && <span className="mr-2"><b>Resultado:</b> {snap.resultado}</span>}
+                        {snap.tipo && <span className="mr-2"><b>Llamada:</b> {snap.tipo} ({snap.duracion_segundos ?? 0}s)</span>}
+                        {snap.notas && <span className="block text-[11px] text-slate-500 mt-0.5">{snap.notas}</span>}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

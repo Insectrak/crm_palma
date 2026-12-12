@@ -238,6 +238,34 @@ export default function BandejaLegal() {
             </div>
 
             <div className="space-y-2">
+              <h3 className="text-xs font-bold uppercase text-slate-500">Checklist Separación (3 Documentos)</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {leadDocs.checklist_separacion?.items?.map(req => (
+                  <div key={`sep-${req.code}`} className={`p-2 rounded-lg border text-xs flex items-center justify-between gap-2 ${req.completado ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        {req.completado ? <CheckCircle size={13} className="text-emerald-600 shrink-0" /> : <AlertTriangle size={13} className="text-amber-500 shrink-0" />}
+                        <span className="font-medium truncate">{req.label}</span>
+                      </div>
+                      {req.documento?.codigo_correlativo && (
+                        <div className="text-[10px] font-mono text-slate-500 mt-0.5">{req.documento.codigo_correlativo}</div>
+                      )}
+                    </div>
+                    {req.documento && (
+                      <button
+                        type="button"
+                        onClick={() => openAuthenticatedFile(`/api/documentos-legal/archivo/${req.documento.id}`, { filename: req.documento.nombre_archivo }).catch(err => setMsg(err?.response?.data?.detail || 'No se pudo abrir el documento'))}
+                        className="text-indigo-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <FileText size={12} /> Ver
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
               <h3 className="text-xs font-bold uppercase text-slate-500">Checklist Venta / Contrato (6 Documentos)</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {leadDocs.checklist_venta?.items?.map(req => (

@@ -130,6 +130,32 @@ def list_contactos(lead_id: int, current_user: TokenData = Depends(get_current_u
             return rows
 
 
+@router.get("/audit")
+def list_interacciones_audit(lead_id: int, current_user: TokenData = Depends(require_supervisor_or_admin)):
+    """Retorna bitácora inalterable de INSERT/UPDATE/DELETE sobre contactos, citas y llamadas de este lead."""
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            if not _can_access_lead(lead_id, current_user, cur):
+                raise HTTPException(status_code=404, detail="Lead no encontrado o sin permiso")
+            cur.execute(
+                """
+                SELECT
+                    al.id, al.tabla, al.registro_id, al.lead_id,
+                    al.asesor_id::text AS asesor_id,
+                    TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')) AS asesor_nombre,
+                    al.accion, al.snapshot_before, al.snapshot_after,
+                    al.created_at::text AS created_at
+                FROM crm.interacciones_audit_log al
+                LEFT JOIN auth.users u ON u.id = al.asesor_id
+                WHERE al.lead_id = %s
+                ORDER BY al.created_at DESC, al.id DESC
+                LIMIT 200
+                """,
+                (lead_id,),
+            )
+            return {"items": [dict(r) for r in cur.fetchall()]}
+
+
 class ContactoCreate(BaseModel):
     tipo_contacto: str = "llamada"   # llamada | whatsapp | email | presencial | nota
     resultado: Optional[str] = None
