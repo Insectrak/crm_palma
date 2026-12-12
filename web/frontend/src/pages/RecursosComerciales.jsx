@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { FolderOpen, Plus, ExternalLink, Download, Copy, Trash2, Monitor, X, Building2 } from 'lucide-react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { FolderOpen, Plus, ExternalLink, Download, Copy, Trash2, Monitor, X, Building2, Upload, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import useAuthStore from '@/store/authStore'
@@ -33,6 +33,7 @@ export default function RecursosComerciales() {
   const [saveErr, setSaveErr] = useState('')
   const [copiedId, setCopiedId] = useState(null)
   const [form, setForm] = useState({ titulo: '', categoria: 'brochure', proyecto: '', descripcion: '', url: '', file: null })
+  const fileInputRef = useRef(null)
 
   const loadData = useCallback(async () => {
     const res = await api.get('/api/estrategias-roi/recursos', {
@@ -107,6 +108,7 @@ export default function RecursosComerciales() {
       await api.post('/api/estrategias-roi/recursos', fd)
       setShowModal(false)
       setForm({ titulo: '', categoria: 'brochure', proyecto: '', descripcion: '', url: '', file: null })
+      if (fileInputRef.current) fileInputRef.current.value = ''
       loadData()
     } catch (err) {
       setSaveErr(err?.response?.data?.detail || 'No se pudo guardar el recurso.')
@@ -397,8 +399,69 @@ export default function RecursosComerciales() {
             </div>
             <Input type="url" placeholder="URL externa / video / tour (opcional)" value={form.url} onChange={e => setForm(p => ({ ...p, url: e.target.value }))} />
             <div>
-              <label className="text-xs font-semibold block mb-1">O adjuntar archivo hasta 100 MB (Brochure PDF, Plano, Imagen, Lista)</label>
-              <input type="file" onChange={e => setForm(p => ({ ...p, file: e.target.files?.[0] || null }))} className="text-xs w-full" />
+              <label className="text-xs font-semibold block mb-1.5 text-slate-700 dark:text-slate-200">
+                O adjuntar archivo hasta 100 MB (Brochure PDF, Plano, Imagen, Lista)
+              </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                onChange={e => setForm(p => ({ ...p, file: e.target.files?.[0] || null }))}
+                className="hidden"
+              />
+              {!form.file ? (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border-2 border-dashed border-violet-300 dark:border-violet-700 bg-violet-50/70 dark:bg-violet-950/30 hover:bg-violet-100/80 dark:hover:bg-violet-900/40 hover:border-violet-500 transition-colors text-left cursor-pointer group"
+                >
+                  <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-violet-600 group-hover:bg-violet-700 text-white text-xs font-semibold shadow-sm shrink-0 transition-colors">
+                    <Upload size={14} /> Seleccionar archivo
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    Haz clic aquí para adjuntar PDF, imagen, plano o Excel
+                  </span>
+                </button>
+              ) : (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/30">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="p-1.5 rounded-lg bg-emerald-600 text-white shrink-0">
+                      <FileText size={14} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-200 truncate">
+                        {form.file.name}
+                      </div>
+                      <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                        {(form.file.size / (1024 * 1024)).toFixed(2)} MB
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="h-7 px-2 text-xs"
+                    >
+                      Cambiar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setForm(p => ({ ...p, file: null }))
+                        if (fileInputRef.current) fileInputRef.current.value = ''
+                      }}
+                      className="h-7 w-7 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                      title="Quitar archivo"
+                    >
+                      <X size={14} />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
             <textarea
               placeholder={form.categoria === 'speech' ? 'Texto del Speech de Ventas (guion para leer o proyectar)...' : 'Descripción corta'}
