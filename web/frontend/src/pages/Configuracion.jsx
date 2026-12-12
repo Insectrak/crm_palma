@@ -50,7 +50,7 @@ const TABS = [
   // Pipeline
   { id: 'estados', group: 'pipeline', label: 'Estados', icon: Tag, roles: ['admin', 'supervisor'], description: 'Estados configurables del ciclo de venta.' },
   { id: 'automatizaciones', group: 'pipeline', label: 'Automatización de estados', icon: Zap, roles: ['admin'], description: 'Reglas automáticas de cambio de estado por llamadas, WhatsApp o tiempo transcurrido.' },
-  { id: 'chocolateo', group: 'pipeline', label: 'Chocolateo (No contestó)', icon: RefreshCw, roles: ['admin'], description: 'Retiro y reasignación automática tras X días (ej. 30 días / 1 mes) en "No contestó", conservando el historial.' },
+  { id: 'chocolateo', group: 'pipeline', label: 'Automatización regla (No contestó)', icon: RefreshCw, roles: ['admin'], description: 'Retiro y reasignación automática tras X días (ej. 30 días / 1 mes) en "No contestó", conservando el historial.' },
   { id: 'calidad', group: 'pipeline', label: 'Calidad', icon: Thermometer, roles: ['admin'], description: 'Clasificación de calidad de los leads.' },
   { id: 'fuentes', group: 'pipeline', label: 'Fuentes', icon: Globe, roles: ['admin'], description: 'Glosario cerrado oficial de orígenes (solo Marketing / Gerencia Comercial).' },
   { id: 'campanas', group: 'pipeline', label: 'Campañas', icon: Megaphone, roles: ['admin', 'supervisor'], description: 'Campañas de marketing asociadas a los leads.' },
@@ -6421,7 +6421,7 @@ function ChocolateoConfigSection() {
       <div>
         <div className="flex items-center gap-2">
           <RefreshCw size={20} className="text-indigo-600" />
-          <h2 className="text-base font-semibold text-gray-900">Regla Automática de "Chocolateo" (Cartera No Contestó)</h2>
+          <h2 className="text-base font-semibold text-gray-900">Automatización regla (No contestó)</h2>
         </div>
         <p className="text-xs text-gray-500 mt-1">
           Retira automáticamente leads que permanecen estancados (por defecto 30 días / 1 mes) en estados de "No contestó"
