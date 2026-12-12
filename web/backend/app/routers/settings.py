@@ -1372,3 +1372,60 @@ def run_lead_automation_now(admin: TokenData = Depends(require_admin)):
     from app.services.lead_automation_service import procesar_automatizaciones_estados_no_contesta
     result = procesar_automatizaciones_estados_no_contesta()
     return result
+
+
+# ─── Configuración de Chocolateo Automático (leads estancados en No contestó) ──
+
+class ChocolateoConfigPayload(BaseModel):
+    enabled: bool = False
+    dias_espera: int = 30
+    estado_ids: list[int] = []
+    modo_reasignacion: str = "reasignar_round_robin"
+    alcance_equipo: str = "mismo_supervisor"
+    fallback_global: bool = True
+    evitar_mismo_asesor: bool = True
+    estado_destino_id: Optional[int] = None
+    solo_sin_actividad_reciente: bool = True
+    respetar_gestion_admin: bool = True
+    notificar_nuevo_asesor: bool = True
+
+
+@router.get("/chocolateo")
+def get_chocolateo_settings(admin: TokenData = Depends(require_admin)):
+    """Retorna la configuración de Chocolateo automático y los estados del CRM."""
+    from app.services.lead_automation_service import get_chocolateo_config
+    from app.database import get_db
+    from psycopg2.extras import RealDictCursor
+
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            config = get_chocolateo_config(cur)
+            cur.execute("SELECT id, nombre, color_hex, es_final, orden FROM crm.estados_lead ORDER BY orden ASC, id ASC")
+            estados = cur.fetchall() or []
+
+    return {"config": config, "estados": estados}
+
+
+@router.put("/chocolateo")
+def save_chocolateo_settings(
+    payload: ChocolateoConfigPayload,
+    admin: TokenData = Depends(require_admin),
+):
+    """Guarda la configuración de Chocolateo automático."""
+    from app.services.lead_automation_service import save_chocolateo_config
+    saved = save_chocolateo_config(payload.model_dump())
+    return {"ok": True, "config": saved}
+
+
+@router.post("/chocolateo/preview")
+def preview_chocolateo_settings(admin: TokenData = Depends(require_admin)):
+    """Previsualiza los leads que hoy califican para Chocolateo sin modificar datos."""
+    from app.services.lead_automation_service import preview_chocolateo
+    return preview_chocolateo(limit=25)
+
+
+@router.post("/chocolateo/run-now")
+def run_chocolateo_now(admin: TokenData = Depends(require_admin)):
+    """Ejecuta manualmente un ciclo de Chocolateo automático (aun si está en pausa o activo)."""
+    from app.services.lead_automation_service import procesar_chocolateo_no_contesto
+    return procesar_chocolateo_no_contesto(force=False)

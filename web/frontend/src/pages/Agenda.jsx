@@ -152,6 +152,7 @@ function CitaPill({ cita, onOpen }) {
     const shortTag = isSeg ? 'Seg' : isOpor ? 'Opor' : estadoNombre.slice(0, 4)
     const cancelada = !isLeadItem && isCanceladaCita(cita)
     const isHighPotential = !isLeadItem && /potencial|cierre|interes/i.test(cita.notas || '')
+    const isSinResultado = !isLeadItem && Boolean(cita.sin_resultado)
 
     return (
         <button
@@ -186,15 +187,25 @@ function CitaPill({ cita, onOpen }) {
                     {isHighPotential && <span className="text-[10px] shrink-0" title="Alto potencial de cierre">⭐</span>}
                     <span className="truncate font-medium">{cita.lead_nombre || cita.lead_telefono || '—'}</span>
                 </div>
-                <span
-                    className="text-[8px] font-bold px-1 py-0.2 rounded shrink-0 uppercase tracking-tight"
-                    style={{
-                        backgroundColor: estadoColor + '20',
-                        color: estadoColor,
-                    }}
-                >
-                    {shortTag}
-                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                    {isSinResultado && (
+                        <span
+                            className="text-[8px] font-bold px-1 py-0.2 rounded bg-orange-100 text-orange-700 border border-orange-300"
+                            title="Cita vencida sin resultado registrado"
+                        >
+                            Sin res.
+                        </span>
+                    )}
+                    <span
+                        className="text-[8px] font-bold px-1 py-0.2 rounded uppercase tracking-tight"
+                        style={{
+                            backgroundColor: estadoColor + '20',
+                            color: estadoColor,
+                        }}
+                    >
+                        {shortTag}
+                    </span>
+                </div>
             </div>
             {cita.asesor_nombre?.trim() && (
                 <div className="text-[9px] text-gray-400 dark:text-gray-500 truncate mt-0.5">
@@ -263,20 +274,27 @@ function DayPanel({ date, citas, onClose, onOpenCita }) {
                                 {/* V070.65 — Estado de la cita (Pendiente/Completada/etc).
                     Paridad con mobile AgendaScreen.js. */}
                                 {c.cita_estado_nombre && (
-                                    <span
-                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold border"
-                                        style={{
-                                            backgroundColor: (c.cita_estado_color || '#3B82F6') + '20',
-                                            borderColor: (c.cita_estado_color || '#3B82F6') + '60',
-                                            color: c.cita_estado_color || '#3B82F6',
-                                        }}
-                                    >
+                                    <div className="flex items-center gap-1.5 flex-wrap">
                                         <span
-                                            className="inline-block w-1.5 h-1.5 rounded-full"
-                                            style={{ backgroundColor: c.cita_estado_color || '#3B82F6' }}
-                                        />
-                                        {c.cita_estado_nombre}
-                                    </span>
+                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold border"
+                                            style={{
+                                                backgroundColor: (c.cita_estado_color || '#3B82F6') + '20',
+                                                borderColor: (c.cita_estado_color || '#3B82F6') + '60',
+                                                color: c.cita_estado_color || '#3B82F6',
+                                            }}
+                                        >
+                                            <span
+                                                className="inline-block w-1.5 h-1.5 rounded-full"
+                                                style={{ backgroundColor: c.cita_estado_color || '#3B82F6' }}
+                                            />
+                                            {c.cita_estado_nombre}
+                                        </span>
+                                        {c.sin_resultado && (
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-300">
+                                                ⚠️ Sin resultado
+                                            </span>
+                                        )}
+                                    </div>
                                 )}
 
                                 {/* Lead */}
@@ -387,6 +405,7 @@ export default function Agenda() {
     const [filterSupervisor, setFilterSupervisor] = useState('')
     const [filterAsesor, setFilterAsesor] = useState('')
     const [filterEstado, setFilterEstado] = useState('')
+    const [filterSinResultado, setFilterSinResultado] = useState(false)
     const [filterTipoAgenda, setFilterTipoAgenda] = useState('todos')
     const [supervisoresList, setSupervisoresList] = useState([])
     // V096 — ActionSheet state. Cita actualmente abierta + catalogos para
@@ -513,9 +532,12 @@ export default function Agenda() {
                 const cod = String(c.cita_estado_codigo || '').toLowerCase()
                 if (cod !== filterEstado.toLowerCase()) return false
             }
+            if (filterSinResultado) {
+                if (kind !== 'cita' || !c.sin_resultado) return false
+            }
             return true
         })
-    }, [citas, filterTipoAgenda, filterSupervisor, filterAsesor, filterEstado])
+    }, [citas, filterTipoAgenda, filterSupervisor, filterAsesor, filterEstado, filterSinResultado])
 
     // Agrupar citas por fecha_dia
     const citasByDay = {}
@@ -542,6 +564,7 @@ export default function Agenda() {
                         const segCount = filteredCitas.filter(c => getAgendaItemKind(c) === 'seguimiento').length
                         const oporCount = filteredCitas.filter(c => getAgendaItemKind(c) === 'oportunidad_futura').length
                         const canceladas = citasOnly.filter(isCanceladaCita).length
+                        const sinResultadoCount = citasOnly.filter(c => Boolean(c.sin_resultado)).length
                         const activas = citasOnly.length - canceladas
                         return (
                             <p className="text-sm text-gray-500 mt-0.5">
@@ -556,6 +579,11 @@ export default function Agenda() {
                                             {canceladas > 0 && (
                                                 <span className="text-gray-400 ml-1">
                                                     ({canceladas} cancelada{canceladas !== 1 ? 's' : ''})
+                                                </span>
+                                            )}
+                                            {sinResultadoCount > 0 && (
+                                                <span className="text-orange-600 font-semibold ml-1.5">
+                                                    · {sinResultadoCount} sin resultado
                                                 </span>
                                             )}
                                         </>
@@ -653,7 +681,7 @@ export default function Agenda() {
                                 ? citaEstados
                                 : [
                                     { codigo: 'pendiente', nombre: 'Pendiente' },
-                                    { codigo: 'completada', nombre: 'Completada' },
+                                    { codigo: 'completada', nombre: 'Atendida' },
                                     { codigo: 'reprogramada', nombre: 'Reprogramada' },
                                     { codigo: 'no_asistio', nombre: 'No asistió' },
                                     { codigo: 'cancelada', nombre: 'Cancelada' },
@@ -665,6 +693,20 @@ export default function Agenda() {
                             ))}
                         </select>
                     </div>
+
+                    <button
+                        type="button"
+                        onClick={() => setFilterSinResultado(v => !v)}
+                        className={cn(
+                            'h-8 px-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer',
+                            filterSinResultado
+                                ? 'bg-orange-600 text-white border-orange-600 shadow-2xs'
+                                : 'bg-white text-orange-700 border-orange-200 hover:bg-orange-50'
+                        )}
+                        title="Filtrar citas vencidas que aún no tienen resultado registrado"
+                    >
+                        Sin resultado
+                    </button>
 
                     <div className="flex items-center gap-1 ml-1">
                         <button
@@ -823,7 +865,7 @@ export default function Agenda() {
                         ? citaEstados
                         : [
                             { nombre: 'Pendiente', color_hex: '#3B82F6' },
-                            { nombre: 'Completada', color_hex: '#10B981' },
+                            { nombre: 'Atendida', color_hex: '#10B981' },
                             { nombre: 'Reprogramada', color_hex: '#F59E0B' },
                             { nombre: 'No asistió', color_hex: '#EF4444' },
                             { nombre: 'Cancelada', color_hex: '#6B7280' },

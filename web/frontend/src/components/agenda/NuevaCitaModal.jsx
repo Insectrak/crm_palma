@@ -66,7 +66,7 @@ export default function NuevaCitaModal({
   const [error, setError] = useState(null)
   const debounceRef = useRef(null)
 
-  const isProyecto = tipo === 'Cita al proyecto' || (tipo || '').toLowerCase().includes('proyecto')
+  const isProyecto = tipo === 'Visita al proyecto' || tipo === 'Cita al proyecto' || (tipo || '').toLowerCase().includes('proyecto')
   const isVirtual = (tipo || '').toLowerCase().includes('virtual') || (tipo || '').toLowerCase().includes('video') || (tipo || '').toLowerCase().includes('meet') || (tipo || '').toLowerCase().includes('zoom')
 
   // ESC cierra.
@@ -107,7 +107,7 @@ export default function NuevaCitaModal({
       return
     }
     if (isProyecto && (!movPuntoRecojo.trim() || !movProyecto.trim())) {
-      setError('Para Cita al proyecto debes ingresar el Proyecto y Punto de recojo (Control de Movilidad - Lady).')
+      setError('Para Visita al proyecto debes ingresar el Proyecto y Punto de recojo (Control de Movilidad - Lady).')
       return
     }
     const fechaCita = `${date}T${time}:00`
@@ -120,7 +120,7 @@ export default function NuevaCitaModal({
     try {
       const res = await api.post(`/api/leads/${lead.id}/contactos`, {
         tipo_contacto: 'cita',          // marcador para el backend
-        tipo_cita:     tipo,            // En oficina | Domiciliaria | Meet | Cita al proyecto
+        tipo_cita:     tipo,            // En oficina | Domiciliaria | Meet | Visita al proyecto
         resultado:     'cita_agendada', // marcador para el backend
         fecha_cita:    fechaCita,
         url_reunion:   isVirtual && urlReunion.trim() ? urlReunion.trim() : null,
@@ -271,7 +271,7 @@ export default function NuevaCitaModal({
               <option value="En oficina">En oficina</option>
               <option value="Domiciliaria">Domiciliaria</option>
               <option value="Meet">Meet</option>
-              <option value="Cita al proyecto">Cita al proyecto</option>
+              <option value="Visita al proyecto">Visita al proyecto</option>
             </select>
           </div>
 

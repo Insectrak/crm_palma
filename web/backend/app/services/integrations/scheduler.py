@@ -419,6 +419,11 @@ async def _run_sla_cycle() -> None:
         except Exception as exc:  # noqa: BLE001
             logger.warning("scheduler automatizaciones: error en ciclo: %s", exc)
 
+        try:
+            lead_automation_service.procesar_chocolateo_no_contesto()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("scheduler chocolateo: error en ciclo: %s", exc)
+
     await asyncio.to_thread(_do_cycle)
 
 

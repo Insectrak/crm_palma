@@ -635,10 +635,19 @@ def get_citas(
     # como fallback para entornos donde la migracion aun no se aplico.
     cita_estado_select = (
         ", c.cita_estado_id, ce.codigo AS cita_estado_codigo, "
-        "ce.nombre AS cita_estado_nombre, ce.color_hex AS cita_estado_color"
+        "ce.nombre AS cita_estado_nombre, ce.color_hex AS cita_estado_color, "
+        "CASE WHEN c.fecha_cita IS NOT NULL "
+        "AND (c.fecha_cita + (COALESCE(c.duracion_minutos, 30) || ' minutes')::interval) < NOW() "
+        "AND COALESCE(NULLIF(TRIM(c.notas), ''), '') = '' "
+        "AND COALESCE(ce.codigo, 'pendiente') <> 'cancelada' "
+        "THEN TRUE ELSE FALSE END AS sin_resultado"
         if _has_cita_estado_column() else
         ", NULL::int AS cita_estado_id, NULL AS cita_estado_codigo, "
-        "NULL AS cita_estado_nombre, NULL AS cita_estado_color"
+        "NULL AS cita_estado_nombre, NULL AS cita_estado_color, "
+        "CASE WHEN c.fecha_cita IS NOT NULL "
+        "AND (c.fecha_cita + (COALESCE(c.duracion_minutos, 30) || ' minutes')::interval) < NOW() "
+        "AND COALESCE(NULLIF(TRIM(c.notas), ''), '') = '' "
+        "THEN TRUE ELSE FALSE END AS sin_resultado"
     )
     cita_estado_join = (
         "LEFT JOIN crm.cita_estados ce ON ce.id = c.cita_estado_id"
@@ -731,7 +740,8 @@ def get_citas(
                 NULL::int   AS cita_estado_id,
                 NULL::text  AS cita_estado_codigo,
                 NULL::text  AS cita_estado_nombre,
-                NULL::text  AS cita_estado_color
+                NULL::text  AS cita_estado_color,
+                FALSE       AS sin_resultado
             FROM crm.leads l
             JOIN crm.estados_lead el ON el.id = l.estado_id
             LEFT JOIN auth.users u ON u.id = l.asesor_id

@@ -50,6 +50,7 @@ const TABS = [
   // Pipeline
   { id: 'estados', group: 'pipeline', label: 'Estados', icon: Tag, roles: ['admin', 'supervisor'], description: 'Estados configurables del ciclo de venta.' },
   { id: 'automatizaciones', group: 'pipeline', label: 'Automatización de estados', icon: Zap, roles: ['admin'], description: 'Reglas automáticas de cambio de estado por llamadas, WhatsApp o tiempo transcurrido.' },
+  { id: 'chocolateo', group: 'pipeline', label: 'Chocolateo (No contestó)', icon: RefreshCw, roles: ['admin'], description: 'Retiro y reasignación automática tras X días (ej. 30 días / 1 mes) en "No contestó", conservando el historial.' },
   { id: 'calidad', group: 'pipeline', label: 'Calidad', icon: Thermometer, roles: ['admin'], description: 'Clasificación de calidad de los leads.' },
   { id: 'fuentes', group: 'pipeline', label: 'Fuentes', icon: Globe, roles: ['admin'], description: 'Glosario cerrado oficial de orígenes (solo Marketing / Gerencia Comercial).' },
   { id: 'campanas', group: 'pipeline', label: 'Campañas', icon: Megaphone, roles: ['admin', 'supervisor'], description: 'Campañas de marketing asociadas a los leads.' },
@@ -57,7 +58,7 @@ const TABS = [
   { id: 'duplicados', group: 'pipeline', label: 'Duplicados', icon: GitMerge, roles: ['admin'], description: 'Detecta y fusiona leads duplicados (mismo teléfono). Preserva historial vía audit log.' },
   // Comunicación
   { id: 'contactos', group: 'comunicacion', label: 'Contactos', icon: MessageSquare, roles: ['admin', 'supervisor'], description: 'Tipos de contacto y resultados de seguimiento.' },
-  { id: 'cita_estados', group: 'comunicacion', label: 'Estados de cita', icon: Calendar, roles: ['admin', 'supervisor'], description: 'Estados de las citas (Pendiente, Completada, Reprogramada, ...).' },
+  { id: 'cita_estados', group: 'comunicacion', label: 'Estados de cita', icon: Calendar, roles: ['admin', 'supervisor'], description: 'Estados de las citas (Pendiente, Atendida, Reprogramada, ...).' },
   { id: 'chips', group: 'comunicacion', label: 'Categorías Chat', icon: Wand2, roles: ['admin'], description: 'Sugerencias rápidas para conversaciones con leads.' },
   { id: 'ia', group: 'comunicacion', label: 'IA Clasificador', icon: Bot, roles: ['admin'], description: 'Ajusta cómo la IA clasifica los chats entrantes de WhatsApp.' },
   { id: 'push', group: 'comunicacion', label: 'Notificaciones', icon: Phone, roles: ['admin'], description: 'Templates editables de las notificaciones push que reciben los asesores.' },
@@ -6298,6 +6299,409 @@ function LeadAutomationConfigSection() {
 }
 
 
+/**
+ * ChocolateoConfigSection — Regla automática de retiro y reasignación ("Chocolateo")
+ * tras X días (por defecto 30 días / 1 mes) en estados "No contestó", conservando el historial.
+ */
+function ChocolateoConfigSection() {
+  const [config, setConfig] = useState(null)
+  const [estados, setEstados] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
+  const [running, setRunning] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const [previewData, setPreviewData] = useState(null)
+  const [runResult, setRunResult] = useState(null)
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setMsg(null)
+    try {
+      const res = await api.get('/api/settings/chocolateo')
+      setConfig(res.data?.config || {
+        enabled: false,
+        dias_espera: 30,
+        estado_ids: [],
+        modo_reasignacion: 'reasignar_round_robin',
+        alcance_equipo: 'mismo_supervisor',
+        fallback_global: true,
+        evitar_mismo_asesor: true,
+        estado_destino_id: null,
+        solo_sin_actividad_reciente: true,
+        respetar_gestion_admin: true,
+        notificar_nuevo_asesor: true,
+      })
+      setEstados(res.data?.estados || [])
+    } catch {
+      setMsg({ tipo: 'err', texto: 'No se pudo cargar la configuración de Chocolateo.' })
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
+  const toggleEstadoId = (id) => {
+    setConfig(prev => {
+      const current = new Set((prev?.estado_ids || []).map(Number))
+      if (current.has(id)) current.delete(id)
+      else current.add(id)
+      return { ...prev, estado_ids: Array.from(current) }
+    })
+  }
+
+  const handleSave = async () => {
+    setSaving(true)
+    setMsg(null)
+    setRunResult(null)
+    try {
+      const res = await api.put('/api/settings/chocolateo', config)
+      if (res.data?.config) setConfig(res.data.config)
+      setMsg({ tipo: 'ok', texto: 'Reglas de Chocolateo guardadas correctamente.' })
+      setTimeout(() => setMsg(null), 5000)
+    } catch (err) {
+      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'No se pudo guardar la configuración.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handlePreview = async () => {
+    setPreviewing(true)
+    setMsg(null)
+    try {
+      await api.put('/api/settings/chocolateo', config)
+      const res = await api.post('/api/settings/chocolateo/preview')
+      setPreviewData(res.data)
+    } catch (err) {
+      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'Error al simular Chocolateo.' })
+    } finally {
+      setPreviewing(false)
+    }
+  }
+
+  const handleRunNow = async () => {
+    if (!window.confirm('¿Deseas ejecutar el Chocolateo automático ahora mismo sobre los leads que cumplen las reglas?')) return
+    setRunning(true)
+    setMsg(null)
+    setRunResult(null)
+    try {
+      await api.put('/api/settings/chocolateo', config)
+      const res = await api.post('/api/settings/chocolateo/run-now')
+      setRunResult(res.data)
+      if (res.data?.enabled === false) {
+        setMsg({ tipo: 'err', texto: 'El Chocolateo está pausado. Activa el interruptor y vuelve a ejecutar.' })
+      } else {
+        setMsg({ tipo: 'ok', texto: `Chocolateo ejecutado. Leads retirados/reasignados: ${res.data?.total_movidos ?? 0}.` })
+      }
+      setPreviewData(null)
+    } catch (err) {
+      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'Error al ejecutar el Chocolateo.' })
+    } finally {
+      setRunning(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16 gap-2 text-gray-500">
+        <Loader size={18} className="animate-spin text-indigo-500" />
+        <span className="text-sm">Cargando reglas de Chocolateo...</span>
+      </div>
+    )
+  }
+
+  const isEnabled = Boolean(config?.enabled)
+
+  return (
+    <div className="max-w-4xl space-y-6 animate-fadeIn">
+      <div>
+        <div className="flex items-center gap-2">
+          <RefreshCw size={20} className="text-indigo-600" />
+          <h2 className="text-base font-semibold text-gray-900">Regla Automática de "Chocolateo" (Cartera No Contestó)</h2>
+        </div>
+        <p className="text-xs text-gray-500 mt-1">
+          Retira automáticamente leads que permanecen estancados (por defecto 30 días / 1 mes) en estados de "No contestó"
+          y los reasigna o pasa a bolsa común manteniendo intacto todo su historial de gestiones anteriores.
+        </p>
+      </div>
+
+      <MsgBox msg={msg} />
+
+      {/* Interruptor principal */}
+      <div className={`p-5 rounded-2xl border transition-all ${isEnabled
+          ? 'bg-emerald-50/50 border-emerald-200'
+          : 'bg-amber-50/40 border-amber-200'
+        }`}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className={`w-2.5 h-2.5 rounded-full ${isEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+              <span className="text-sm font-semibold text-gray-900">
+                Estado del Chocolateo Automático: {isEnabled ? 'ACTIVO' : 'PAUSADO'}
+              </span>
+            </div>
+            <p className="text-xs text-gray-600">
+              {isEnabled
+                ? `Se evalúa automáticamente cada minuto en segundo plano para leads con ≥ ${config?.dias_espera || 30} días sin avance.`
+                : 'Ningún lead será retirado ni reasignado automáticamente hasta que actives este interruptor.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs font-medium text-gray-600">{isEnabled ? 'Activado' : 'Desactivado'}</span>
+            <Switch
+              checked={isEnabled}
+              onChange={() => setConfig(prev => ({ ...prev, enabled: !prev.enabled }))}
+              ariaLabel="Activar regla automática de Chocolateo"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Regla de tiempo y estados origen */}
+      <div className="border border-gray-100 rounded-2xl p-5 bg-white shadow-xs space-y-4">
+        <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
+          <Clock size={16} className="text-indigo-600" />
+          <h3 className="text-sm font-semibold text-gray-800">Condición de disparo (Plazo y estados "No contestó")</h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="text-xs font-semibold text-gray-700 block mb-1">
+              Días en el estado para activar Chocolateo
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={config?.dias_espera ?? 30}
+                onChange={(e) => setConfig(prev => ({ ...prev, dias_espera: Math.max(1, parseInt(e.target.value, 10) || 30) }))}
+                className="w-24 text-sm font-semibold text-center px-3 py-2 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <span className="text-xs text-gray-500">días calendario (30 días = 1 mes)</span>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-gray-700 block mb-1">
+              Estado al reasignar (opcional)
+            </label>
+            <select
+              value={config?.estado_destino_id || ''}
+              onChange={(e) => setConfig(prev => ({ ...prev, estado_destino_id: e.target.value ? Number(e.target.value) : null }))}
+              className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="">Mantener su estado actual</option>
+              {estados.map(est => (
+                <option key={est.id} value={est.id}>Cambiar a: {est.nombre}</option>
+              ))}
+            </select>
+            <p className="text-[11px] text-gray-400 mt-1">
+              Ej. pasarlo a "Nuevo" para reiniciar la gestión y las alertas SLA del nuevo asesor.
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <label className="text-xs font-semibold text-gray-700 block mb-2">
+            Estados que entran al Chocolateo ({(config?.estado_ids || []).length} seleccionados)
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {estados.map(est => {
+              const selected = (config?.estado_ids || []).map(Number).includes(est.id)
+              return (
+                <button
+                  key={est.id}
+                  type="button"
+                  onClick={() => toggleEstadoId(est.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer ${
+                    selected
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                      : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-indigo-300'
+                  }`}
+                >
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: selected ? '#fff' : (est.color_hex || '#6b7280') }}
+                  />
+                  {est.nombre}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Destino de reasignación */}
+      <div className="border border-gray-100 rounded-2xl p-5 bg-white shadow-xs space-y-4">
+        <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
+          <Users size={16} className="text-indigo-600" />
+          <h3 className="text-sm font-semibold text-gray-800">Destino de los leads retirados</h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setConfig(prev => ({ ...prev, modo_reasignacion: 'reasignar_round_robin' }))}
+            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+              config?.modo_reasignacion !== 'bolsa_comun'
+                ? 'border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500'
+                : 'border-gray-200 hover:border-gray-300'
+            }`}
+          >
+            <div className="text-xs font-bold text-gray-900">Reasignación automática (Round-Robin)</div>
+            <div className="text-[11px] text-gray-500 mt-0.5">
+              Retira el lead del asesor actual y lo asigna equitativamente a otro asesor activo manteniendo el historial.
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setConfig(prev => ({ ...prev, modo_reasignacion: 'bolsa_comun' }))}
+            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+              config?.modo_reasignacion === 'bolsa_comun'
+                ? 'border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500'
+                : 'border-gray-200 hover:border-gray-300'
+            }`}
+          >
+            <div className="text-xs font-bold text-gray-900">Enviar a Bolsa común (sin asesor)</div>
+            <div className="text-[11px] text-gray-500 mt-0.5">
+              Deja el lead sin asesor asignado para reasignación manual por Supervisión / Gerencia.
+            </div>
+          </button>
+        </div>
+
+        {config?.modo_reasignacion !== 'bolsa_comun' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-gray-100">
+            <div>
+              <label className="text-xs font-semibold text-gray-700 block mb-1">Alcance de reasignación</label>
+              <select
+                value={config?.alcance_equipo || 'mismo_supervisor'}
+                onChange={(e) => setConfig(prev => ({ ...prev, alcance_equipo: e.target.value }))}
+                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 bg-white"
+              >
+                <option value="mismo_supervisor">Dentro del equipo del mismo supervisor</option>
+                <option value="global">Global entre todos los asesores activos</option>
+              </select>
+            </div>
+            <div className="space-y-2 pt-4">
+              <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(config?.evitar_mismo_asesor)}
+                  onChange={(e) => setConfig(prev => ({ ...prev, evitar_mismo_asesor: e.target.checked }))}
+                />
+                Evitar reasignar al mismo asesor anterior
+              </label>
+              <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(config?.fallback_global)}
+                  onChange={(e) => setConfig(prev => ({ ...prev, fallback_global: e.target.checked }))}
+                />
+                Si no hay otro asesor en el equipo, usar pool global
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Protecciones */}
+      <div className="border border-gray-100 rounded-2xl p-5 bg-white shadow-xs divide-y divide-gray-100">
+        <div className="pb-3 flex items-center gap-2">
+          <Shield size={16} className="text-indigo-600" />
+          <h3 className="text-sm font-semibold text-gray-800">Protecciones y trazabilidad</h3>
+        </div>
+        <div className="py-3 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold text-gray-800">Exigir sin actividad comercial reciente en esos días</div>
+            <div className="text-[11px] text-gray-500">Si hubo llamadas o contactos del asesor dentro del plazo configurado, el lead no se retira.</div>
+          </div>
+          <Switch
+            checked={Boolean(config?.solo_sin_actividad_reciente)}
+            onChange={() => setConfig(prev => ({ ...prev, solo_sin_actividad_reciente: !prev.solo_sin_actividad_reciente }))}
+          />
+        </div>
+        <div className="py-3 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold text-gray-800">Respetar Gestión Especial por Administración</div>
+            <div className="text-[11px] text-gray-500">Excluye leads protegidos manualmente por Administración.</div>
+          </div>
+          <Switch
+            checked={Boolean(config?.respetar_gestion_admin)}
+            onChange={() => setConfig(prev => ({ ...prev, respetar_gestion_admin: !prev.respetar_gestion_admin }))}
+          />
+        </div>
+        <div className="py-3 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold text-gray-800">Notificar al nuevo asesor al reasignar</div>
+            <div className="text-[11px] text-gray-500">Envía alerta automática al asesor que recibe el lead reciclado.</div>
+          </div>
+          <Switch
+            checked={Boolean(config?.notificar_nuevo_asesor)}
+            onChange={() => setConfig(prev => ({ ...prev, notificar_nuevo_asesor: !prev.notificar_nuevo_asesor }))}
+          />
+        </div>
+      </div>
+
+      {/* Simulación */}
+      {previewData && (
+        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+          <div className="font-semibold text-slate-800 flex items-center justify-between">
+            <span>Vista previa (≥ {previewData.dias_espera} días): {previewData.total_candidatos} lead(s) califican hoy</span>
+          </div>
+          {previewData.muestra?.length > 0 ? (
+            <div className="max-h-48 overflow-y-auto border rounded-lg bg-white divide-y">
+              {previewData.muestra.map(l => (
+                <div key={l.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold">#{l.id} {`${l.nombres || ''} ${l.apellidos || ''}`.trim() || 'Sin nombre'}</span>
+                    <span className="text-gray-400 ml-2">{l.telefono}</span>
+                  </div>
+                  <div className="text-right text-[11px] text-gray-500">
+                    <span>{l.estado_nombre}</span> · <span>Asesor: {l.asesor_nombre || '—'}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-gray-500">No hay leads que cumplan la condición en este momento.</p>
+          )}
+        </div>
+      )}
+
+      {runResult && runResult.enabled !== false && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+          Candidatos: <b>{runResult.total_candidatos ?? 0}</b> · Movidos: <b>{runResult.total_movidos ?? 0}</b> · Reasignados: <b>{runResult.reasignados ?? 0}</b> · A bolsa: <b>{runResult.a_bolsa ?? 0}</b>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" onClick={handlePreview} disabled={previewing || running || saving} className="gap-2 text-xs">
+            {previewing ? <Loader size={14} className="animate-spin" /> : <Eye size={14} className="text-slate-600" />}
+            Simular candidatos hoy
+          </Button>
+          <Button type="button" variant="outline" onClick={handleRunNow} disabled={running || previewing || saving} className="gap-2 text-xs">
+            {running ? <Loader size={14} className="animate-spin" /> : <Play size={14} className="text-indigo-600" />}
+            Ejecutar Chocolateo ahora
+          </Button>
+        </div>
+
+        <Button type="button" onClick={handleSave} disabled={saving || running} className="gap-2">
+          {saving ? <Loader size={14} className="animate-spin" /> : <CheckCircle size={15} />}
+          {saving ? 'Guardando...' : 'Guardar Reglas de Chocolateo'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+
 export default function Configuracion() {
   const { user } = useAuthStore()
   const { isDark, setTheme } = useThemeStore()
@@ -6564,6 +6968,7 @@ export default function Configuracion() {
     sedes: 'config.manage',
     panel_jefatura: 'config.manage',
     automatizaciones: 'config.manage',
+    chocolateo: 'config.manage',
   }
   // V089 — Algunos tabs requieren un permiso explícito incluso si no tienen
   // `t.roles` restrictivo (es decir, "todos los autenticados pueden verlo
@@ -6770,12 +7175,15 @@ export default function Configuracion() {
             {/* ============ AUTOMATIZACIÓN DE ESTADOS (admin) ============ */}
             {tab === 'automatizaciones' && isStrictAdmin && <LeadAutomationConfigSection />}
 
+            {/* ============ CHOCOLATEO AUTOMÁTICO (admin) ============ */}
+            {tab === 'chocolateo' && isStrictAdmin && <ChocolateoConfigSection />}
+
             {/* ============ ESTADOS DE CITA (admin/supervisor) — V042 ============ */}
             {tab === 'cita_estados' && isAdmin && (
               <EstadosManager
                 baseEndpoint="/api/cita-estados"
                 title="Estados de cita"
-                description="Estados de las citas agendadas: Pendiente, Completada, Reprogramada, Cancelada, No asistió. El supervisor las marca tras la cita para medir efectividad."
+                description="Estados de las citas agendadas: Pendiente, Atendida, Reprogramada, Cancelada, No asistió. El supervisor las marca tras la cita y exige registrar resultado."
                 newButtonLabel="Nuevo estado de cita"
               />
             )}

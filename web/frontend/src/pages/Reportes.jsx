@@ -1376,11 +1376,11 @@ export default function Reportes() {
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Asesor</th>
                   <th className="text-center px-3 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Total citas</th>
                   <th className="text-center px-3 py-3 text-xs font-semibold text-blue-600 uppercase tracking-wide">Pendientes</th>
-                  <th className="text-center px-3 py-3 text-xs font-semibold text-emerald-600 uppercase tracking-wide">Completadas</th>
+                  <th className="text-center px-3 py-3 text-xs font-semibold text-emerald-600 uppercase tracking-wide">Atendidas</th>
                   <th className="text-center px-3 py-3 text-xs font-semibold text-amber-600 uppercase tracking-wide">Reprogramadas</th>
                   <th className="text-center px-3 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Canceladas</th>
                   <th className="text-center px-3 py-3 text-xs font-semibold text-red-600 uppercase tracking-wide">No asistió</th>
-                  <th className="text-center px-3 py-3 text-xs font-semibold text-emerald-600 uppercase tracking-wide" title="Completadas / Total citas">% efectividad</th>
+                  <th className="text-center px-3 py-3 text-xs font-semibold text-emerald-600 uppercase tracking-wide" title="Atendidas / Total citas">% efectividad</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -1399,7 +1399,7 @@ export default function Reportes() {
               </tbody>
             </table>
             <p className="text-xs text-gray-400 px-4 py-2 border-t border-gray-50">
-              <strong>% efectividad</strong> = Completadas / Total citas. Refleja cuántas citas agendadas terminaron en visita real.
+              <strong>% efectividad</strong> = Atendidas / Total citas. Refleja cuántas citas agendadas terminaron en visita real.
             </p>
           </div>
         )}

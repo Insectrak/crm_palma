@@ -537,6 +537,101 @@ def check_citas_vencidas_alerts():
                             (contacto_id, str(supervisor_id)),
                         )
 
+            # 3. Citas vencidas o resueltas SIN resultado / observación registrada
+            cur.execute(
+                """
+                SELECT
+                    c.id AS contacto_id,
+                    c.lead_id,
+                    c.fecha_cita,
+                    COALESCE(c.asesor_id, l.asesor_id) AS asesor_id,
+                    TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')) AS nombre_asesor,
+                    COALESCE(l.supervisor_id, eq.supervisor_id) AS supervisor_id,
+                    TRIM(COALESCE(l.nombres,'') || ' ' || COALESCE(l.apellidos,'')) AS nombre_lead,
+                    COALESCE(ce.nombre, 'Pendiente') AS cita_estado_nombre
+                FROM crm.contactos c
+                JOIN crm.leads l ON l.id = c.lead_id
+                LEFT JOIN crm.cita_estados ce ON ce.id = c.cita_estado_id
+                LEFT JOIN auth.users u ON u.id = COALESCE(c.asesor_id, l.asesor_id)
+                LEFT JOIN crm.equipos eq ON eq.asesor_id = COALESCE(c.asesor_id, l.asesor_id) AND eq.activo = TRUE
+                WHERE l.activo = TRUE
+                  AND c.fecha_cita IS NOT NULL
+                  AND (c.fecha_cita + (COALESCE(c.duracion_minutos, 30) || ' minutes')::interval) < NOW()
+                  AND c.fecha_cita > NOW() - INTERVAL '7 days'
+                  AND COALESCE(ce.codigo, 'pendiente') <> 'cancelada'
+                  AND TRIM(COALESCE(c.notas, '')) = ''
+                ORDER BY c.fecha_cita ASC
+                LIMIT 100
+                """
+            )
+            citas_sin_resultado = cur.fetchall()
+
+            for cita in citas_sin_resultado:
+                contacto_id = cita["contacto_id"]
+                lead_id = cita["lead_id"]
+                nombre_lead = cita["nombre_lead"] or f"Lead #{lead_id}"
+                nombre_asesor = cita["nombre_asesor"] or "Sin asesor"
+                asesor_id = cita["asesor_id"]
+                supervisor_id = cita["supervisor_id"]
+                fecha_cita = cita["fecha_cita"]
+                fecha_str = fecha_cita.strftime('%H:%M %d/%m') if hasattr(fecha_cita, 'strftime') else str(fecha_cita)
+
+                if asesor_id:
+                    cur.execute(
+                        "SELECT 1 FROM crm.recordatorios_enviados WHERE contacto_id = %s AND tipo = 'cita_sin_resultado_asesor'",
+                        (contacto_id,),
+                    )
+                    if not cur.fetchone():
+                        notifications_to_send.append((
+                            "lead_created",
+                            str(asesor_id),
+                            {
+                                "lead_name": f"📝 Cita sin resultado: {nombre_lead} ({fecha_str}). Registra el resultado o márcala como 'Sin resultado'.",
+                                "lead_id": lead_id,
+                            },
+                            {
+                                "type": "cita_sin_resultado",
+                                "lead_id": str(lead_id),
+                                "contacto_id": str(contacto_id),
+                            },
+                        ))
+                        cur.execute(
+                            """
+                            INSERT INTO crm.recordatorios_enviados (contacto_id, tipo, enviado_a)
+                            VALUES (%s, 'cita_sin_resultado_asesor', %s)
+                            ON CONFLICT (contacto_id, tipo) DO NOTHING
+                            """,
+                            (contacto_id, str(asesor_id)),
+                        )
+
+                if supervisor_id:
+                    cur.execute(
+                        "SELECT 1 FROM crm.recordatorios_enviados WHERE contacto_id = %s AND tipo = 'cita_sin_resultado_supervisor'",
+                        (contacto_id,),
+                    )
+                    if not cur.fetchone():
+                        notifications_to_send.append((
+                            "lead_created",
+                            str(supervisor_id),
+                            {
+                                "lead_name": f"📝 Cita sin resultado ({nombre_asesor}): {nombre_lead} ({fecha_str}) quedó sin observación.",
+                                "lead_id": lead_id,
+                            },
+                            {
+                                "type": "cita_sin_resultado",
+                                "lead_id": str(lead_id),
+                                "contacto_id": str(contacto_id),
+                            },
+                        ))
+                        cur.execute(
+                            """
+                            INSERT INTO crm.recordatorios_enviados (contacto_id, tipo, enviado_a)
+                            VALUES (%s, 'cita_sin_resultado_supervisor', %s)
+                            ON CONFLICT (contacto_id, tipo) DO NOTHING
+                            """,
+                            (contacto_id, str(supervisor_id)),
+                        )
+
             conn.commit()
 
     # Despacho de notificaciones fuera de la transacción de BD

@@ -515,6 +515,27 @@ def update_contacto(
             if not contacto_existente:
                 raise HTTPException(status_code=404, detail="Contacto no encontrado")
 
+            # Validación obligatoria de resultado / observación al resolver o cerrar una cita
+            if data.cita_estado_id is not None and has_col:
+                cur.execute(
+                    "SELECT codigo, nombre FROM crm.cita_estados WHERE id = %s",
+                    (data.cita_estado_id,),
+                )
+                target_ce = cur.fetchone()
+                target_cod = (target_ce.get("codigo") or "").strip().lower() if target_ce else ""
+                if target_cod and target_cod != "pendiente":
+                    effective_notas = (
+                        data.notas if data.notas is not None else (contacto_existente.get("notas") or "")
+                    ).strip()
+                    if not effective_notas:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=(
+                                "Debes registrar el resultado u observación de la cita antes de marcarla como "
+                                f"'{target_ce.get('nombre') or target_cod}'. Si no hubo avance, indícalo como 'Sin resultado: <motivo>'."
+                            ),
+                        )
+
             # Verificar permiso para asesores:
             # Los asesores siempre pueden editar citas (para reprogramar fecha, cambiar estado de cita, tipo, etc.).
             # Para contactos que NO son citas, requieren el permiso configurable 'asesor_can_edit'.

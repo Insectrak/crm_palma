@@ -828,3 +828,445 @@ def procesar_automatizacion_no_contesta_dia_3() -> dict:
         "destino": "Configuración dinámica",
         "detalles": res,
     }
+
+
+# ─── REGLA AUTOMÁTICA DE "CHOCOLATEO" (NO CONTESTÓ) ───────────────────────────
+
+DEFAULT_CHOCOLATEO_CONFIG = {
+    "enabled": False,
+    "dias_espera": 30,
+    "estado_ids": [],
+    "modo_reasignacion": "reasignar_round_robin",  # reasignar_round_robin | bolsa_comun
+    "alcance_equipo": "mismo_supervisor",          # mismo_supervisor | global
+    "fallback_global": True,
+    "evitar_mismo_asesor": True,
+    "estado_destino_id": None,
+    "solo_sin_actividad_reciente": True,
+    "respetar_gestion_admin": True,
+    "notificar_nuevo_asesor": True,
+}
+
+
+def _generar_chocolateo_config_inicial(cur) -> dict:
+    cur.execute("SELECT id, nombre FROM crm.estados_lead ORDER BY orden ASC, id ASC")
+    estados = cur.fetchall() or []
+    estado_ids = []
+    nuevo_id = None
+    for r in estados:
+        nom = (r.get("nombre") or "").lower().strip()
+        if nuevo_id is None and nom == "nuevo":
+            nuevo_id = r["id"]
+        if (
+            ("no contesta" in nom or "no contest" in nom or "no contactable" in nom)
+            and "bolsa" not in nom
+        ):
+            estado_ids.append(r["id"])
+    cfg = dict(DEFAULT_CHOCOLATEO_CONFIG)
+    cfg["estado_ids"] = estado_ids
+    cfg["estado_destino_id"] = nuevo_id
+    return cfg
+
+
+def get_chocolateo_config(cur=None) -> dict:
+    """Obtiene la configuración del Chocolateo automático desde public.app_settings."""
+    def _fetch(c) -> dict:
+        _ensure_settings_table(c)
+        c.execute("SELECT value FROM public.app_settings WHERE key = 'chocolateo_config'")
+        row = c.fetchone()
+        if row and row.get("value"):
+            cfg = dict(row["value"])
+            for k, v in DEFAULT_CHOCOLATEO_CONFIG.items():
+                if k not in cfg:
+                    cfg[k] = v
+            return cfg
+        return _generar_chocolateo_config_inicial(c)
+
+    if cur is not None:
+        return _fetch(cur)
+
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as c:
+            return _fetch(c)
+
+
+def save_chocolateo_config(config_dict: dict, cur=None) -> dict:
+    """Guarda (upsert) la configuración del Chocolateo automático."""
+    raw_ids = config_dict.get("estado_ids") or []
+    clean_ids = []
+    for x in raw_ids:
+        try:
+            clean_ids.append(int(x))
+        except (TypeError, ValueError):
+            pass
+
+    dest_raw = config_dict.get("estado_destino_id")
+    try:
+        dest_id = int(dest_raw) if dest_raw not in (None, "", 0, "0") else None
+    except (TypeError, ValueError):
+        dest_id = None
+
+    modo = str(config_dict.get("modo_reasignacion") or "reasignar_round_robin")
+    if modo not in ("reasignar_round_robin", "bolsa_comun"):
+        modo = "reasignar_round_robin"
+
+    alcance = str(config_dict.get("alcance_equipo") or "mismo_supervisor")
+    if alcance not in ("mismo_supervisor", "global"):
+        alcance = "mismo_supervisor"
+
+    payload = {
+        "enabled": bool(config_dict.get("enabled", False)),
+        "dias_espera": max(1, min(365, int(config_dict.get("dias_espera") or 30))),
+        "estado_ids": clean_ids,
+        "modo_reasignacion": modo,
+        "alcance_equipo": alcance,
+        "fallback_global": bool(config_dict.get("fallback_global", True)),
+        "evitar_mismo_asesor": bool(config_dict.get("evitar_mismo_asesor", True)),
+        "estado_destino_id": dest_id,
+        "solo_sin_actividad_reciente": bool(config_dict.get("solo_sin_actividad_reciente", True)),
+        "respetar_gestion_admin": bool(config_dict.get("respetar_gestion_admin", True)),
+        "notificar_nuevo_asesor": bool(config_dict.get("notificar_nuevo_asesor", True)),
+    }
+
+    def _save(c):
+        _ensure_settings_table(c)
+        c.execute(
+            """
+            INSERT INTO public.app_settings (key, value, updated_at)
+            VALUES ('chocolateo_config', %s::jsonb, NOW())
+            ON CONFLICT (key) DO UPDATE
+                SET value = EXCLUDED.value,
+                    updated_at = NOW()
+            """,
+            (json.dumps(payload),),
+        )
+
+    if cur is not None:
+        _save(cur)
+    else:
+        with get_db() as conn:
+            with conn.cursor() as c:
+                _save(c)
+            conn.commit()
+
+    logger.info("[Chocolateo Config] Guardada. Enabled=%s dias=%s", payload["enabled"], payload["dias_espera"])
+    return payload
+
+
+def _find_chocolateo_candidates(cur, config: dict, limit: int = 200) -> tuple[int, list[dict]]:
+    estado_ids = [int(x) for x in (config.get("estado_ids") or []) if x]
+    if not estado_ids:
+        return 0, []
+
+    dias = max(1, int(config.get("dias_espera") or 30))
+    has_ga = _has_gestion_especial_admin_column()
+    ga_filter = (
+        "AND COALESCE(l.gestion_especial_admin, FALSE) = FALSE"
+        if (has_ga and config.get("respetar_gestion_admin", True))
+        else ""
+    )
+    actividad_filter = ""
+    if config.get("solo_sin_actividad_reciente", True):
+        actividad_filter = """
+          AND NOT EXISTS (
+              SELECT 1 FROM crm.contactos act
+              WHERE act.lead_id = l.id
+                AND act.tipo_contacto NOT IN ('cambio_estado', 'cambio_fuente', 'sistema', 'reasignacion')
+                AND act.created_at > NOW() - (%s || ' days')::interval
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM crm.llamadas ll
+              WHERE ll.lead_id = l.id
+                AND ll.fecha_llamada > NOW() - (%s || ' days')::interval
+          )
+        """
+
+    base_where = f"""
+        FROM crm.leads l
+        JOIN crm.estados_lead e ON e.id = l.estado_id
+        LEFT JOIN auth.users u ON u.id = l.asesor_id
+        LEFT JOIN crm.equipos eq ON eq.asesor_id = l.asesor_id AND eq.activo = TRUE
+        WHERE l.activo = TRUE
+          AND l.asesor_id IS NOT NULL
+          AND l.estado_id = ANY(%s)
+          {ga_filter}
+          AND COALESCE(
+                (SELECT MAX(c.created_at) FROM crm.contactos c
+                 WHERE c.lead_id = l.id AND c.tipo_contacto IN ('cambio_estado', 'reasignacion')),
+                l.updated_at,
+                l.created_at
+              ) <= NOW() - (%s || ' days')::interval
+          {actividad_filter}
+    """
+
+    count_params: list = [estado_ids, str(dias)]
+    if config.get("solo_sin_actividad_reciente", True):
+        count_params.extend([str(dias), str(dias)])
+
+    cur.execute(f"SELECT COUNT(*)::int AS total {base_where}", count_params)
+    total = int((cur.fetchone() or {}).get("total", 0))
+
+    list_params = list(count_params) + [limit]
+    cur.execute(
+        f"""
+        SELECT
+            l.id,
+            l.nombres,
+            l.apellidos,
+            l.telefono,
+            l.estado_id,
+            e.nombre AS estado_nombre,
+            l.asesor_id::text AS asesor_id,
+            TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')) AS asesor_nombre,
+            COALESCE(l.supervisor_id, eq.supervisor_id)::text AS supervisor_id,
+            COALESCE(
+                (SELECT MAX(c.created_at) FROM crm.contactos c
+                 WHERE c.lead_id = l.id AND c.tipo_contacto IN ('cambio_estado', 'reasignacion')),
+                l.updated_at,
+                l.created_at
+            ) AS desde_fecha
+        {base_where}
+        ORDER BY desde_fecha ASC, l.id ASC
+        LIMIT %s
+        """,
+        list_params,
+    )
+    rows = cur.fetchall() or []
+    return total, [dict(r) for r in rows]
+
+
+def preview_chocolateo(limit: int = 25) -> dict:
+    """Previsualiza cuántos leads califican hoy para la regla de Chocolateo sin modificarlos."""
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            config = get_chocolateo_config(cur)
+            total, sample = _find_chocolateo_candidates(cur, config, limit=limit)
+            for s in sample:
+                if s.get("desde_fecha"):
+                    s["desde_fecha"] = s["desde_fecha"].isoformat()
+            return {
+                "ok": True,
+                "total_candidatos": total,
+                "muestra": sample,
+                "dias_espera": config.get("dias_espera", 30),
+            }
+
+
+def procesar_chocolateo_no_contesto(force: bool = False) -> dict:
+    """
+    Evalúa leads estancados >= N días (por defecto 30 días / 1 mes) en estados
+    'No contestó' y los retira/reasigna conservando intacto todo su historial.
+    """
+    movidos = 0
+    reasignados = 0
+    a_bolsa = 0
+    omitidos_sin_asesor = 0
+    notifications_to_send: list[tuple[str, dict, dict]] = []
+
+    try:
+        with get_db() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                config = get_chocolateo_config(cur)
+                if not force and not config.get("enabled", False):
+                    return {
+                        "ok": True,
+                        "enabled": False,
+                        "total_movidos": 0,
+                        "motivo": "Regla de Chocolateo deshabilitada en configuración",
+                    }
+
+                total_candidatos, candidates = _find_chocolateo_candidates(cur, config, limit=200)
+                if not candidates:
+                    return {
+                        "ok": True,
+                        "enabled": bool(config.get("enabled", False)),
+                        "total_candidatos": 0,
+                        "total_movidos": 0,
+                        "reasignados": 0,
+                        "a_bolsa": 0,
+                    }
+
+                modo = config.get("modo_reasignacion", "reasignar_round_robin")
+                alcance = config.get("alcance_equipo", "mismo_supervisor")
+                fallback_global = bool(config.get("fallback_global", True))
+                evitar_mismo = bool(config.get("evitar_mismo_asesor", True))
+                dias = max(1, int(config.get("dias_espera") or 30))
+                estado_destino_id = config.get("estado_destino_id")
+
+                cur.execute("SELECT id, nombre FROM crm.estados_lead")
+                estados_nombres = {r["id"]: r["nombre"] for r in (cur.fetchall() or [])}
+                if estado_destino_id and estado_destino_id not in estados_nombres:
+                    estado_destino_id = None
+
+                # Pool global de asesores activos ordenados por menor carga reciente
+                cur.execute(
+                    """
+                    SELECT u.id::text AS id,
+                           TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')) AS nombre
+                    FROM auth.users u
+                    WHERE u.role = 'asesor'
+                      AND u.is_active = TRUE
+                      AND COALESCE(u.login_blocked, FALSE) = FALSE
+                    ORDER BY u.id
+                    """
+                )
+                global_advisors = [dict(r) for r in (cur.fetchall() or [])]
+
+                cur.execute(
+                    """
+                    SELECT eq.supervisor_id::text AS supervisor_id,
+                           u.id::text AS id,
+                           TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')) AS nombre
+                    FROM crm.equipos eq
+                    JOIN auth.users u ON u.id = eq.asesor_id
+                    WHERE eq.activo = TRUE
+                      AND u.role = 'asesor'
+                      AND u.is_active = TRUE
+                      AND COALESCE(u.login_blocked, FALSE) = FALSE
+                    ORDER BY u.id
+                    """
+                )
+                team_advisors: dict[str, list[dict]] = {}
+                for r in (cur.fetchall() or []):
+                    sup = r["supervisor_id"]
+                    if sup:
+                        team_advisors.setdefault(sup, []).append({"id": r["id"], "nombre": r["nombre"]})
+
+                rr_idx = 0
+                from app.services import lead_history_service
+
+                for lead in candidates:
+                    lid = lead["id"]
+                    old_aid = lead["asesor_id"]
+                    old_estado_id = lead["estado_id"]
+                    old_estado_nombre = lead.get("estado_nombre") or f"Estado {old_estado_id}"
+                    sup_id = lead.get("supervisor_id")
+                    new_aid: Optional[str] = None
+                    new_anom = "Bolsa común"
+
+                    if modo == "reasignar_round_robin":
+                        pool = list(team_advisors.get(sup_id, [])) if (alcance == "mismo_supervisor" and sup_id) else list(global_advisors)
+                        if not pool and fallback_global:
+                            pool = list(global_advisors)
+                        if evitar_mismo:
+                            filtered = [a for a in pool if a["id"] != old_aid]
+                            if not filtered and alcance == "mismo_supervisor" and fallback_global:
+                                filtered = [a for a in global_advisors if a["id"] != old_aid]
+                            pool = filtered
+                        if not pool:
+                            omitidos_sin_asesor += 1
+                            continue
+                        chosen = pool[rr_idx % len(pool)]
+                        rr_idx += 1
+                        new_aid = chosen["id"]
+                        new_anom = chosen["nombre"] or "Nuevo asesor"
+
+                    target_estado_id = estado_destino_id if estado_destino_id else old_estado_id
+                    target_estado_nombre = estados_nombres.get(target_estado_id, old_estado_nombre)
+
+                    cur.execute(
+                        """
+                        UPDATE crm.leads
+                        SET previous_asesor_id = COALESCE(%s::uuid, previous_asesor_id),
+                            asesor_id = %s::uuid,
+                            estado_id = %s,
+                            updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (old_aid, new_aid, target_estado_id, lid),
+                    )
+                    cur.execute(
+                        """
+                        INSERT INTO crm.asignaciones_log (
+                            lead_id, asesor_anterior, asesor_nuevo, asignado_por, motivo
+                        ) VALUES (%s, %s::uuid, %s::uuid, NULL, 'chocolateo_automatico')
+                        """,
+                        (lid, old_aid, new_aid),
+                    )
+                    cur.execute(
+                        "UPDATE crm.wa_conversations SET asesor_id = %s::uuid WHERE lead_id = %s",
+                        (new_aid, lid),
+                    )
+
+                    if new_aid:
+                        nota = (
+                            f"🔄 Chocolateo automático ({dias} días en {old_estado_nombre}): "
+                            f"retirado de {lead.get('asesor_nombre') or 'asesor anterior'} y reasignado a {new_anom}. "
+                            f"Historial previo conservado."
+                        )
+                        if target_estado_id != old_estado_id:
+                            nota += f" Estado → {target_estado_nombre}."
+                        reasignados += 1
+                    else:
+                        nota = (
+                            f"🔄 Chocolateo automático ({dias} días en {old_estado_nombre}): "
+                            f"retirado de {lead.get('asesor_nombre') or 'asesor anterior'} hacia Bolsa común. "
+                            f"Historial previo conservado."
+                        )
+                        if target_estado_id != old_estado_id:
+                            nota += f" Estado → {target_estado_nombre}."
+                        a_bolsa += 1
+
+                    cur.execute(
+                        """
+                        INSERT INTO crm.contactos (lead_id, asesor_id, tipo_contacto, notas)
+                        VALUES (%s, %s::uuid, 'reasignacion', %s)
+                        """,
+                        (lid, new_aid or old_aid, nota),
+                    )
+
+                    try:
+                        new_fields = {"asesor_id": new_aid}
+                        if target_estado_id != old_estado_id:
+                            new_fields["estado_id"] = target_estado_id
+                        lead_history_service.record_lead_updates(
+                            cur,
+                            lead_id=lid,
+                            user=None,
+                            old_lead={"asesor_id": old_aid, "estado_id": old_estado_id},
+                            new_fields=new_fields,
+                            origin="chocolateo_automatico",
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
+
+                    if new_aid and config.get("notificar_nuevo_asesor", True):
+                        lead_full = (f"{lead.get('nombres') or ''} {lead.get('apellidos') or ''}".strip()) or f"Lead #{lid}"
+                        notifications_to_send.append((
+                            new_aid,
+                            {"lead_name": f"🔄 Chocolateo asignado: {lead_full} (tras {dias}d en {old_estado_nombre})", "lead_id": lid},
+                            {"type": "chocolateo_asignado", "lead_id": str(lid)},
+                        ))
+
+                    movidos += 1
+
+                conn.commit()
+
+        if notifications_to_send:
+            from app.services import notification_service
+            for recipient, ctx, data in notifications_to_send:
+                try:
+                    notification_service.notify(
+                        event_type="lead_created",
+                        recipient_user_id=recipient,
+                        context=ctx,
+                        data=data,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("[Chocolateo] Error notificando a %s: %s", recipient, exc)
+
+        return {
+            "ok": True,
+            "enabled": bool(config.get("enabled", False)),
+            "total_candidatos": total_candidatos,
+            "total_movidos": movidos,
+            "reasignados": reasignados,
+            "a_bolsa": a_bolsa,
+            "omitidos_sin_asesor": omitidos_sin_asesor,
+        }
+    except Exception as exc:
+        logger.exception("[Chocolateo] Error ejecutando ciclo: %s", exc)
+        return {
+            "ok": False,
+            "error": str(exc),
+            "total_movidos": 0,
+        }

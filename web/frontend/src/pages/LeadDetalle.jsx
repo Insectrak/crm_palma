@@ -866,10 +866,6 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
       setError('La URL de la reunión (Meet, Zoom, etc.) es obligatoria para citas virtuales.')
       return
     }
-    if ((isCitaProyecto || (isCita && form.solicitar_movilidad)) && (!form.movilidad_punto_recojo.trim() || !(form.movilidad_proyecto || leadProyecto || '').trim())) {
-      setError('Para Cita al proyecto debes completar Proyecto y Punto de recojo en el Control de Movilidad (Formato Lady).')
-      return
-    }
     const fecha_cita = isCita && form.fecha_cita_date
       ? `${form.fecha_cita_date}T${form.fecha_cita_time || '09:00'}:00`
       : null
@@ -907,6 +903,12 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
         } else {
           const pe = citaEstados.find(e => (e.codigo || '').toLowerCase() === 'pendiente')
           if (pe) citaEstadoIdToSend = pe.id
+        }
+        const targetCe = citaEstados.find(e => Number(e.id) === Number(citaEstadoIdToSend))
+        const targetCod = String(targetCe?.codigo || '').toLowerCase()
+        if (targetCod && targetCod !== 'pendiente' && !(form.notas || '').trim()) {
+          setError(`Debes registrar el resultado u observación de la cita antes de marcarla como "${targetCe?.nombre || targetCod}" (si no hubo avance, indica "Sin resultado: <motivo>").`)
+          return
         }
       }
       const payload = {
@@ -980,19 +982,11 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
                 onChange={set('tipo_cita')}
                 className="w-full text-sm border border-amber-300 rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
               >
-                {tiposCita.length > 0 ? (
-                  tiposCita.map(tc => (
-                    <option key={tc.id || tc.nombre} value={tc.nombre}>
-                      {tc.label || tc.nombre}
-                    </option>
-                  ))
-                ) : (
-                  <>
-                    <option value="Cita oficina Bustamante">Cita oficina Bustamante</option>
-                    <option value="Cita oficina Umacollo">Cita oficina Umacollo</option>
-                    <option value="Cita exteriores">Cita exteriores</option>
-                    <option value="Cita virtual">Cita virtual</option>
-                  </>
+                {['En oficina', 'Domiciliaria', 'Meet', 'Visita al proyecto'].map(opt => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+                {form.tipo_cita && !['En oficina', 'Domiciliaria', 'Meet', 'Visita al proyecto'].includes(form.tipo_cita) && (
+                  <option value={form.tipo_cita}>{form.tipo_cita}</option>
                 )}
               </select>
             </div>
@@ -1085,8 +1079,14 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
         </div>
 
         <div>
-          <Label className="text-xs">Notas</Label>
+          <Label className="text-xs">
+            {isCita ? 'Resultado / Notas de la cita' : 'Notas'}
+            {isCita && String((citaEstados.find(e => Number(e.id) === Number(form.cita_estado_id))?.codigo) || '').toLowerCase() !== 'pendiente' && (
+              <span className="text-red-500 ml-1">*</span>
+            )}
+          </Label>
           <textarea value={form.notas} onChange={set('notas')} rows={2}
+            placeholder={isCita ? 'Registra el resultado de la cita o "Sin resultado: <motivo>"...' : ''}
             className="w-full mt-1 text-sm border border-gray-200 rounded-md px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none" />
         </div>
 
@@ -1217,7 +1217,7 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
     { nombre: 'En oficina', label: 'En oficina' },
     { nombre: 'Domiciliaria', label: 'Domiciliaria' },
     { nombre: 'Meet', label: 'Meet' },
-    { nombre: 'Cita al proyecto', label: 'Cita al proyecto' },
+    { nombre: 'Visita al proyecto', label: 'Visita al proyecto' },
   ]
   const primerTipoCita = defaultTipoCita || 'En oficina'
 
@@ -1245,7 +1245,7 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
   const [estadoTouched, setEstadoTouched] = useState(false)
 
   const isCita = form.resultado?.toLowerCase().includes('cita')
-  const isCitaProyecto = isCita && (form.tipo_cita === 'Cita al proyecto' || (form.tipo_cita || '').toLowerCase().includes('proyecto'))
+  const isCitaProyecto = isCita && (form.tipo_cita === 'Visita al proyecto' || form.tipo_cita === 'Cita al proyecto' || (form.tipo_cita || '').toLowerCase().includes('proyecto'))
   const isVirtual = isCita && ((form.tipo_cita || '').toLowerCase().includes('virtual') || (form.tipo_cita || '').toLowerCase().includes('video') || (form.tipo_cita || '').toLowerCase().includes('meet') || (form.tipo_cita || '').toLowerCase().includes('zoom'))
 
   // Sugerencia recalculada segun el resultado seleccionado.
@@ -1284,7 +1284,7 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
       return
     }
     if ((isCitaProyecto || (isCita && form.solicitar_movilidad)) && (!form.movilidad_punto_recojo.trim() || !(form.movilidad_proyecto || leadProyecto || '').trim())) {
-      setError('Para Cita al proyecto debes completar Proyecto y Punto de recojo en el Control de Movilidad (Formato Lady).')
+      setError('Para Visita al proyecto debes completar Proyecto y Punto de recojo en el Control de Movilidad (Formato Lady).')
       return
     }
 
@@ -1395,7 +1395,7 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
                     setForm(p => ({
                       ...p,
                       tipo_cita: v,
-                      solicitar_movilidad: v === 'Cita al proyecto' ? true : p.solicitar_movilidad,
+                      solicitar_movilidad: (v === 'Visita al proyecto' || v === 'Cita al proyecto') ? true : p.solicitar_movilidad,
                     }))
                   }}
                   className="w-full mt-1 text-sm border border-indigo-300 rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1449,7 +1449,7 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
                     disabled={isCitaProyecto}
                     onChange={e => setForm(p => ({ ...p, solicitar_movilidad: e.target.checked }))}
                   />
-                  Control de Movilidad para Visita a Proyecto (Formato Lady) {isCitaProyecto && <span className="text-red-500">* Obligatorio</span>}
+                  Control de Movilidad para Visita al proyecto (Formato Lady) {isCitaProyecto && <span className="text-red-500">* Obligatorio</span>}
                 </label>
                 {(isCitaProyecto || form.solicitar_movilidad) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">

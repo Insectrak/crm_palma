@@ -20,7 +20,7 @@
  *                                                     y/o fecha_cita
  *   PATCH /api/leads/{leadId}/estado                  — cambia estado del lead
  */
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {
   X, Phone, Video, Mail, MapPin, MessageCircle,
@@ -140,6 +140,7 @@ export default function CitaActionSheet({
   const [copiedUrl, setCopiedUrl] = useState(false)
   const [notas, setNotas] = useState(cita?.notas || '')
   const [guardadoExito, setGuardadoExito] = useState(false)
+  const notasInputRef = useRef(null)
 
   useEffect(() => {
     api.get('/auth/users').then(res => setAllUsersList(res.data || [])).catch(() => {})
@@ -274,7 +275,12 @@ export default function CitaActionSheet({
     const estadoId = estadoIdByCode[codigo]
     if (!estadoId) {
       setErrorMsg(`No se encontró el estado "${codigo}" en el catálogo. Pídele al admin que lo agregue.`)
-      return
+      return false
+    }
+    if (codigo !== 'pendiente' && !(notas || '').trim()) {
+      setErrorMsg('Debes registrar el resultado u observación de la cita antes de cambiar su estado (usa "⚠️ Sin resultado" si no hubo avance).')
+      notasInputRef.current?.focus()
+      return false
     }
     setBusy(true)
     setErrorMsg(null)
@@ -284,24 +290,26 @@ export default function CitaActionSheet({
       onUpdated?.({
         ...cita,
         notas:              notas !== '' ? notas : null,
+        sin_resultado:      false,
         cita_estado_id:     estadoId,
         cita_estado_codigo: estadoObj?.codigo || codigo,
         cita_estado_nombre: estadoObj?.nombre || cita.cita_estado_nombre,
         cita_estado_color:  estadoObj?.color_hex || cita.cita_estado_color,
       })
       if (close) onClose?.()
+      return true
     } catch (err) {
       setErrorMsg(err.response?.data?.detail || err.message || 'No se pudo actualizar la cita.')
+      return false
     } finally {
       setBusy(false)
     }
   }
 
-  // V096 — Sugiere avanzar lead Nuevo→Contactado tras Completada.
-  // El useState vive arriba (junto al resto) por Rules of Hooks; aqui solo
-  // queda la accion que lo utiliza.
+  // V096 — Sugiere avanzar lead Nuevo→Contactado tras Atendida.
   const completar = async () => {
-    await setEstado('completada', { close: false })
+    const ok = await setEstado('completada', { close: false })
+    if (!ok) return
     const codigo = String(cita.lead_estado_codigo || cita.lead_estado_nombre || '').toLowerCase()
     if (codigo.includes('nuevo')) {
       const contactado = (leadEstados || []).find(e =>
@@ -369,6 +377,10 @@ export default function CitaActionSheet({
     const target = new Date(iso).getTime()
     if (Number.isNaN(target) || target < Date.now() - 5 * 60 * 1000) {
       setErrorMsg('No puedes reprogramar a una fecha pasada.')
+      return
+    }
+    if (!isLeadAgendaItem && !(notas || '').trim()) {
+      setErrorMsg('Debes indicar el motivo u observación de la reprogramación.')
       return
     }
     setBusy(true)
@@ -536,7 +548,12 @@ export default function CitaActionSheet({
           <div className="border border-gray-200 dark:border-slate-800 rounded-xl p-3.5 bg-gray-50/60 dark:bg-slate-800/30 space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-gray-700 dark:text-slate-300 flex items-center gap-1.5">
-                <span>Observaciones / Tipificación</span>
+                <span>Resultado / Observaciones de la cita <span className="text-rose-500">*</span></span>
+                {cita.sin_resultado && !(notas || '').trim() && (
+                  <span className="text-[10px] px-1.5 py-0.2 rounded-full font-semibold bg-orange-100 text-orange-800 border border-orange-300">
+                    ⚠️ Sin resultado
+                  </span>
+                )}
                 {/potencial|cierre/i.test(notas) && (
                   <span className="text-[10px] px-1.5 py-0.2 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300">
                     ⭐ Alto potencial
@@ -550,15 +567,17 @@ export default function CitaActionSheet({
               )}
             </div>
             <textarea
+              ref={notasInputRef}
               value={notas}
               onChange={e => setNotas(e.target.value)}
-              placeholder="Detalle u observación de la cita (ej: cliente tiene alto interés, reprogramar para firma)..."
+              placeholder="Obligatorio al cerrar o cambiar estado: registra el resultado de la cita o usa '⚠️ Sin resultado'..."
               rows={2}
               className="w-full px-3 py-2 text-xs border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none shadow-2xs"
             />
             <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
               <div className="flex items-center gap-1 flex-wrap">
                 {[
+                  '⚠️ Sin resultado — Sin avance / cliente indeciso',
                   '⭐ Alto potencial de cierre',
                   '📞 Volver a llamar',
                   '🗓️ Cliente solicitó postergar',
@@ -708,7 +727,7 @@ export default function CitaActionSheet({
             <div className="border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/30 rounded-lg p-3">
               <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-300">¿Avanzar el lead?</p>
               <p className="text-xs text-emerald-800 dark:text-emerald-400 mt-1 mb-3">
-                <strong>{leadName}</strong> está en "Nuevo". Como completaste la cita, ¿lo marcas como "Contactado"?
+                <strong>{leadName}</strong> está en "Nuevo". Como marcaste la cita como atendida, ¿lo marcas como "Contactado"?
               </p>
               <div className="flex gap-2">
                 <button
@@ -757,7 +776,7 @@ export default function CitaActionSheet({
                 <div className="space-y-2">
                   <ActionRow
                     icon={CheckCircle2}
-                    label="Completada"
+                    label="Atendida"
                     color="#10b981"
                     onClick={completar}
                     disabled={busy}

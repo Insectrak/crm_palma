@@ -7,6 +7,8 @@ import { Calendar, AlertCircle, Lock, UserCheck, CheckCircle2, Clock, Sparkles }
 import useAuthStore from '@/store/authStore'
 
 export const MOTIVOS_PERDIDA_OPCIONES = [
+  'Descalificado',
+  'Venta cerrada',
   'No interesado',
   'Precio / falta de capacidad económica',
   'No califica para financiamiento / crédito',
