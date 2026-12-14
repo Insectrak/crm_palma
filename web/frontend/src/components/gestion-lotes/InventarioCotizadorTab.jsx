@@ -20,8 +20,9 @@ export default function InventarioCotizadorTab() {
 
   const [resumen, setResumen] = useState({ totales: {}, por_proyecto: [] })
   const [lotes, setLotes] = useState([])
+  const [proyectosCatalogo, setProyectosCatalogo] = useState([])
   const [proyectoFilter, setProyectoFilter] = useState('')
-  const [estadoFilter, setEstadoFilter] = useState('')
+  const [estadoFilter, setEstadoFilter] = useState('disponible')
   const [search, setSearch] = useState('')
   const [showLoteModal, setShowLoteModal] = useState(false)
   const [quoteModal, setQuoteModal] = useState(null)
@@ -37,19 +38,27 @@ export default function InventarioCotizadorTab() {
   })
 
   const loadData = useCallback(async () => {
-    const [r1, r2] = await Promise.all([
-      api.get('/api/lotes-inventario/resumen'),
-      api.get('/api/lotes-inventario', {
-        params: {
-          proyecto: proyectoFilter || undefined,
-          estado: estadoFilter || undefined,
-          search: search.trim() || undefined,
-        },
-      }),
-    ])
+    const r1 = await api.get('/api/lotes-inventario/resumen')
     setResumen(r1.data || { totales: {}, por_proyecto: [] })
+    if (!proyectoFilter) {
+      setLotes([])
+      return
+    }
+    const r2 = await api.get('/api/lotes-inventario', {
+      params: {
+        proyecto: proyectoFilter,
+        estado: estadoFilter || undefined,
+        search: search.trim() || undefined,
+      },
+    })
     setLotes(r2.data?.items || [])
   }, [proyectoFilter, estadoFilter, search])
+
+  useEffect(() => {
+    api.get('/api/proyectos').then(r => {
+      if (Array.isArray(r.data)) setProyectosCatalogo(r.data)
+    }).catch(() => {})
+  }, [])
 
   useEffect(() => {
     loadData()
@@ -123,59 +132,47 @@ export default function InventarioCotizadorTab() {
   }
 
   const tot = resumen.totales || {}
+  const proyectosOpciones = Array.from(new Set([
+    ...proyectosCatalogo.map(p => p.nombre || p),
+    ...(resumen.por_proyecto || []).map(p => p.proyecto),
+  ].filter(Boolean))).sort()
 
   return (
     <div className="space-y-5">
-      {/* KPIs Inventario */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        {[
-          { k: 'total', label: 'Total Lotes', cls: 'text-slate-800' },
-          { k: 'disponibles', label: 'Disponibles', cls: 'text-emerald-600' },
-          { k: 'separados', label: 'Separados', cls: 'text-amber-600' },
-          { k: 'vendidos', label: 'Vendidos', cls: 'text-rose-600' },
-          { k: 'bloqueados', label: 'Bloqueados', cls: 'text-slate-500' },
-        ].map(k => (
-          <div key={k.k} className="bg-white dark:bg-[#121a29] p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-            <p className="text-xs text-slate-500">{k.label}</p>
-            <p className={`text-2xl font-bold mt-1 ${k.cls}`}>{tot[k.k] || 0}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Resumen por proyecto */}
-      {(resumen.por_proyecto || []).length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {resumen.por_proyecto.map(p => (
-            <div key={p.proyecto} className="bg-white dark:bg-[#121a29] p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <div className="font-bold text-sm flex items-center gap-1.5"><Building2 size={14} className="text-indigo-600" /> {p.proyecto}</div>
-                <div className="text-xs text-slate-500 mt-1">
-                  Disp: <b className="text-emerald-600">{p.disponibles}</b> · Sep: <b className="text-amber-600">{p.separados}</b> · Vend: <b className="text-rose-600">{p.vendidos}</b>
-                </div>
-              </div>
-              <Button size="sm" variant="ghost" onClick={() => setProyectoFilter(p.proyecto)}>Filtrar</Button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Barra de filtros y acciones */}
-      <div className="bg-white dark:bg-[#121a29] p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      {/* Filtro obligatorio por proyecto + listado simple */}
+      <div className="bg-white dark:bg-[#121a29] p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2 items-center">
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar proyecto, manzana, lote..." className="w-56 h-9 text-sm" />
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              Proyecto <span className="text-rose-500">*</span>
+            </label>
+            <select
+              value={proyectoFilter}
+              onChange={e => setProyectoFilter(e.target.value)}
+              className="h-9 text-sm font-semibold border border-indigo-300 rounded-md px-3 bg-white dark:bg-slate-900 min-w-[220px]"
+            >
+              <option value="">— Selecciona un proyecto —</option>
+              {proyectosOpciones.map(p => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+          </div>
+
           <select value={estadoFilter} onChange={e => setEstadoFilter(e.target.value)} className="h-9 text-sm border rounded-md px-3 bg-white dark:bg-slate-900">
+            <option value="disponible">Solo disponibles</option>
             <option value="">Todos los estados</option>
-            <option value="disponible">Disponible</option>
             <option value="separado">Separado</option>
             <option value="vendido">Vendido</option>
             <option value="bloqueado">Bloqueado</option>
           </select>
-          {proyectoFilter && (
-            <Button size="sm" variant="ghost" onClick={() => setProyectoFilter('')}>Limpiar proyecto ({proyectoFilter})</Button>
-          )}
+
+          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar manzana o lote..." className="w-48 h-9 text-sm" />
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-slate-500 mr-1">
+            Disp: <b className="text-emerald-600">{tot.disponibles || 0}</b> · Sep: <b className="text-amber-600">{tot.separados || 0}</b> · Vend: <b className="text-rose-600">{tot.vendidos || 0}</b>
+          </span>
           <Button size="sm" variant="outline" onClick={loadData}><RefreshCw size={14} className="mr-1" /> Actualizar</Button>
           {canManage && (
             <>
@@ -193,7 +190,7 @@ export default function InventarioCotizadorTab() {
 
       {msg && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">{msg}</div>}
 
-      {/* Tabla Inventario */}
+      {/* Tabla Inventario Simple */}
       <div className="bg-white dark:bg-[#121a29] rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50 dark:bg-slate-900/70 text-xs uppercase text-slate-500 border-b">
@@ -208,7 +205,15 @@ export default function InventarioCotizadorTab() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {lotes.length === 0 ? (
+            {!proyectoFilter ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                  <Building2 size={24} className="mx-auto mb-2 text-indigo-500 opacity-80" />
+                  <div className="font-semibold text-sm">Selecciona un proyecto arriba para consultar sus lotes disponibles.</div>
+                  <div className="text-xs text-slate-400 mt-0.5">El filtro por proyecto es obligatorio para mantener una vista ágil y clara.</div>
+                </td>
+              </tr>
+            ) : lotes.length === 0 ? (
               <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">Sin lotes registrados en inventario.</td></tr>
             ) : lotes.map(l => {
               const sim = l.moneda === 'USD' ? 'US$' : 'S/'

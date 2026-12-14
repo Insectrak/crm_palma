@@ -71,10 +71,10 @@ export default function EvaluacionCRM() {
           </span>
           <div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-              Evaluación Mensual de Desempeño (95% Uso del CRM)
+              Gestión de Asesores CRM
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Scorecard objetivo ponderado: Gestión/Contactos (25%) + SLA 15-30m (20%) + Ficha Completa (20%) + Citas al día (15%) + Documentos (15%) = 95 pts.
+              Vista rápida de uso del sistema y cifras clave por asesor: Gestión/Contactos (25%) + SLA 15-30m (20%) + Ficha Completa (20%) + Citas al día (15%) + Documentos (15%) = 95 pts + Supervisión (5 pts).
             </p>
           </div>
         </div>

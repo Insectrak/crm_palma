@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, Response
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, Field
 
-from app.auth.jwt import get_current_user, require_supervisor_or_admin
+from app.auth.jwt import get_current_user, require_admin, require_supervisor_or_admin
 from app.auth.permissions import check_permission, has_permission
 from app.auth.schemas import TokenData
 from app.database import get_db
@@ -292,7 +292,7 @@ def get_roi_estrategias(
 @router.post("/inversion", status_code=201)
 def upsert_estrategia_inversion(
     data: InversionCreateIn,
-    user: TokenData = Depends(check_permission("dashboards.view", "admin")),
+    user: TokenData = Depends(require_admin),
 ):
     mon = data.moneda.strip().upper()
     if mon not in ("PEN", "USD"):
@@ -370,7 +370,7 @@ class SyncAdsIn(BaseModel):
 @router.post("/sync-ads")
 def sync_ads_spend(
     data: SyncAdsIn,
-    user: TokenData = Depends(check_permission("dashboards.view", "admin")),
+    user: TokenData = Depends(require_admin),
 ):
     """Consulta el gasto real en Meta Ads y TikTok Ads para el mes y lo carga en estrategias_inversion."""
     from app.services.integrations import credentials_repo, meta_service, tiktok_service
@@ -700,6 +700,188 @@ def get_evaluacion_historial_asesor(
             return {"asesor_id": asesor_id, "items": [dict(r) for r in cur.fetchall()]}
 
 
+class ComisionReglaIn(BaseModel):
+    id: Optional[int] = None
+    proyecto: str = Field(..., min_length=1, max_length=150)
+    inicial_desde_pct: float = Field(0.0, ge=0, le=100)
+    inicial_hasta_pct: float = Field(100.0, ge=0, le=100)
+    pct_comision_asesor: float = Field(2.0, ge=0, le=50)
+    pct_comision_segunda_voz: float = Field(1.0, ge=0, le=50)
+    pct_comision_supervisor: float = Field(0.5, ge=0, le=50)
+    notas: Optional[str] = None
+
+
+class CargaVentaManualIn(BaseModel):
+    asesor: str = Field(..., min_length=1, max_length=150)
+    proyecto: str = Field(..., min_length=1, max_length=150)
+    manzana: Optional[str] = ""
+    lote: str = Field(..., min_length=1, max_length=100)
+    costo_lote: float = Field(..., gt=0)
+    monto_inicial: Optional[float] = Field(None, ge=0)
+    pct_inicial: Optional[float] = Field(None, ge=0, le=100)
+    moneda: str = "PEN"
+    tipo_cierre: str = "Cierre autónomo"
+    fecha_venta: Optional[str] = None
+
+
+@router.get("/comisiones/reglas")
+def list_comisiones_reglas(current_user: TokenData = Depends(get_current_user)):
+    """Lista reglas comisionales vigentes por proyecto y tramo de % inicial."""
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT id, proyecto,
+                       inicial_desde_pct::float AS inicial_desde_pct,
+                       inicial_hasta_pct::float AS inicial_hasta_pct,
+                       pct_comision_asesor::float AS pct_comision_asesor,
+                       pct_comision_segunda_voz::float AS pct_comision_segunda_voz,
+                       pct_comision_supervisor::float AS pct_comision_supervisor,
+                       notas
+                FROM crm.comisiones_reglas
+                WHERE activo = TRUE
+                ORDER BY CASE WHEN TRIM(proyecto) = '*' THEN 1 ELSE 0 END ASC,
+                         proyecto ASC, inicial_desde_pct ASC
+                """
+            )
+            return {"items": [dict(r) for r in (cur.fetchall() or [])]}
+
+
+@router.post("/comisiones/reglas", status_code=201)
+def upsert_comision_regla(
+    data: ComisionReglaIn,
+    current_user: TokenData = Depends(check_permission("gerencia.comisiones")),
+):
+    if data.inicial_hasta_pct < data.inicial_desde_pct:
+        raise HTTPException(status_code=400, detail="El % inicial hasta debe ser mayor o igual al % inicial desde")
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            if data.id:
+                cur.execute(
+                    """
+                    UPDATE crm.comisiones_reglas
+                    SET proyecto = %s,
+                        inicial_desde_pct = %s,
+                        inicial_hasta_pct = %s,
+                        pct_comision_asesor = %s,
+                        pct_comision_segunda_voz = %s,
+                        pct_comision_supervisor = %s,
+                        notas = %s,
+                        updated_at = NOW()
+                    WHERE id = %s AND activo = TRUE
+                    RETURNING id
+                    """,
+                    (
+                        data.proyecto.strip(), data.inicial_desde_pct, data.inicial_hasta_pct,
+                        data.pct_comision_asesor, data.pct_comision_segunda_voz, data.pct_comision_supervisor,
+                        data.notas, data.id,
+                    ),
+                )
+                row = cur.fetchone()
+                if not row:
+                    raise HTTPException(status_code=404, detail="Regla no encontrada")
+                rid = row["id"]
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO crm.comisiones_reglas (
+                        proyecto, inicial_desde_pct, inicial_hasta_pct,
+                        pct_comision_asesor, pct_comision_segunda_voz, pct_comision_supervisor, notas
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (
+                        data.proyecto.strip(), data.inicial_desde_pct, data.inicial_hasta_pct,
+                        data.pct_comision_asesor, data.pct_comision_segunda_voz, data.pct_comision_supervisor,
+                        data.notas,
+                    ),
+                )
+                rid = cur.fetchone()["id"]
+        conn.commit()
+    return {"ok": True, "id": rid}
+
+
+@router.delete("/comisiones/reglas/{regla_id}")
+def delete_comision_regla(
+    regla_id: int,
+    current_user: TokenData = Depends(check_permission("gerencia.comisiones")),
+):
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE crm.comisiones_reglas SET activo = FALSE, updated_at = NOW() WHERE id = %s", (regla_id,))
+        conn.commit()
+    return {"ok": True}
+
+
+@router.get("/comisiones/preview-calculo")
+def preview_comision_calculo(
+    proyecto: str = Query(...),
+    costo_lote: float = Query(..., gt=0),
+    pct_inicial: float = Query(0.0, ge=0, le=100),
+    tipo_cierre: str = Query("Cierre autónomo"),
+    current_user: TokenData = Depends(get_current_user),
+):
+    """Permite previsualizar la comisión estimada en vivo al cerrar una venta o cotizar."""
+    from app.services.comisiones_service import calcular_comision_por_regla
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            return calcular_comision_por_regla(
+                cur,
+                proyecto=proyecto,
+                costo_lote=costo_lote,
+                pct_inicial=pct_inicial,
+                tipo_cierre=tipo_cierre,
+            )
+
+
+@router.post("/comisiones/cargar-venta", status_code=201)
+def cargar_venta_historica_o_manual(
+    data: CargaVentaManualIn,
+    current_user: TokenData = Depends(check_permission("gerencia.comisiones")),
+):
+    """Carga una venta cerrada (ej. ventas de noviembre) sincronizando inventario + comisión."""
+    from app.services.comisiones_service import registrar_venta_cerrada_en_inventario_y_comisiones
+    f_venta = None
+    if data.fecha_venta and data.fecha_venta.strip():
+        try:
+            f_venta = date.fromisoformat(data.fecha_venta.strip()[:10])
+        except ValueError:
+            raise HTTPException(status_code=400, detail="fecha_venta debe tener formato YYYY-MM-DD")
+
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT id::text AS id FROM auth.users
+                WHERE LOWER(TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,''))) = LOWER(TRIM(%s))
+                   OR LOWER(TRIM(COALESCE(first_name,''))) = LOWER(TRIM(%s))
+                LIMIT 1
+                """,
+                (data.asesor.strip(), data.asesor.strip()),
+            )
+            u_row = cur.fetchone()
+            res = registrar_venta_cerrada_en_inventario_y_comisiones(
+                cur,
+                lead_id=None,
+                asesor_id=u_row["id"] if u_row else None,
+                asesor_nombre=data.asesor.strip(),
+                proyecto=data.proyecto.strip(),
+                manzana=(data.manzana or "").strip(),
+                lote=data.lote.strip(),
+                costo_lote=data.costo_lote,
+                monto_inicial=data.monto_inicial,
+                pct_inicial=data.pct_inicial,
+                moneda=data.moneda,
+                tipo_cierre=data.tipo_cierre,
+                fecha_venta=f_venta,
+                registrado_desde="carga_comisiones",
+                created_by=current_user.user_id,
+            )
+        conn.commit()
+    return {"ok": True, **res}
+
+
 @router.get("/comisiones")
 def get_comisiones_gerencia(
     anio: Optional[int] = Query(None),
@@ -707,10 +889,11 @@ def get_comisiones_gerencia(
     pct_asesor: float = Query(2.0, ge=0, le=20),
     pct_segunda_voz: float = Query(1.0, ge=0, le=20),
     pct_supervisor: float = Query(0.5, ge=0, le=10),
-    solo_validadas: bool = Query(True),
+    solo_validadas: bool = Query(False),
+    aplicar_segunda_venta: bool = Query(True),
     current_user: TokenData = Depends(check_permission("gerencia.comisiones")),
 ):
-    """Dashboard Gerencial de Comisiones (valida expediente aprobado por Legal y diferencia Cierre autónomo vs Con segunda voz)."""
+    """Dashboard Gerencial de Comisiones (cuadro oficial por proyecto / % inicial, regla 2da venta)."""
     if current_user.role == "asesor" and not has_permission(current_user, "_all"):
         raise HTTPException(status_code=403, detail="Acceso restringido solo a Gerencia / Administración")
 
@@ -722,50 +905,143 @@ def get_comisiones_gerencia(
 
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            from app.services.comisiones_service import calcular_comision_por_regla
+
             cur.execute(
                 f"""
                 SELECT
+                    sr.id, sr.tipo, sr.codigo_correlativo,
                     COALESCE(NULLIF(TRIM(sr.asesor), ''), 'Sin asignar') AS asesor,
-                    COUNT(*) FILTER (WHERE sr.tipo = 'cierre')::int AS ventas,
-                    COUNT(*) FILTER (WHERE sr.tipo = 'cierre' AND COALESCE(l.tipo_cierre, '') <> 'Con segunda voz')::int AS ventas_autonomas,
-                    COUNT(*) FILTER (WHERE sr.tipo = 'cierre' AND l.tipo_cierre = 'Con segunda voz')::int AS ventas_segunda_voz,
-                    COUNT(*) FILTER (WHERE sr.tipo = 'separacion')::int AS separaciones,
-                    COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'cierre'), 0)::float AS volumen_ventas,
-                    COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'cierre' AND COALESCE(l.tipo_cierre, '') <> 'Con segunda voz'), 0)::float AS volumen_autonomo,
-                    COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'cierre' AND l.tipo_cierre = 'Con segunda voz'), 0)::float AS volumen_segunda_voz,
-                    COALESCE(SUM(sr.monto_numerico) FILTER (WHERE sr.tipo = 'separacion'), 0)::float AS volumen_separaciones
+                    sr.proyecto, sr.manzana, sr.lote, sr.lead_id,
+                    sr.fecha_ingreso, sr.fecha_ingreso_date::text AS fecha_ingreso_date,
+                    sr.moneda,
+                    COALESCE(sr.costo_lote, sr.monto_numerico, 0)::float AS costo_lote,
+                    COALESCE(sr.monto_inicial, 0)::float AS monto_inicial,
+                    COALESCE(sr.pct_inicial, 0)::float AS pct_inicial,
+                    sr.comision_pct::float AS comision_pct,
+                    sr.comision_monto::float AS comision_monto,
+                    sr.comision_supervisor::float AS comision_supervisor,
+                    COALESCE(l.tipo_cierre, 'Cierre autónomo') AS tipo_cierre,
+                    COALESCE(l.legal_estado, 'sin_enviar') AS legal_estado,
+                    TRIM(COALESCE(l.nombres,'') || ' ' || COALESCE(l.apellidos,'')) AS cliente_nombre
                 FROM crm.separaciones_registros sr
                 LEFT JOIN crm.lotes_inventario li ON li.id = sr.lote_id
                 LEFT JOIN crm.leads l ON l.id = COALESCE(sr.lead_id, li.lead_id)
                 WHERE sr.activo = TRUE AND sr.anio = %s AND sr.mes = %s {legal_filter}
-                GROUP BY COALESCE(NULLIF(TRIM(sr.asesor), ''), 'Sin asignar')
-                ORDER BY volumen_ventas DESC, ventas DESC
+                ORDER BY sr.fecha_ingreso_date DESC NULLS LAST, sr.id DESC
                 """,
                 (y, m),
             )
-            items = []
-            for r in cur.fetchall():
-                vol = float(r["volumen_ventas"] or 0.0)
-                vol_aut = float(r["volumen_autonomo"] or 0.0)
-                vol_sv = float(r["volumen_segunda_voz"] or 0.0)
-                com_aut = round(vol_aut * (pct_asesor / 100.0), 2)
-                com_sv = round(vol_sv * (pct_segunda_voz / 100.0), 2)
-                com_asesor = round(com_aut + com_sv, 2)
-                com_sup = round(vol * (pct_supervisor / 100.0), 2)
-                items.append({
-                    "asesor": r["asesor"],
-                    "ventas": r["ventas"],
-                    "ventas_autonomas": r["ventas_autonomas"],
-                    "ventas_segunda_voz": r["ventas_segunda_voz"],
-                    "separaciones": r["separaciones"],
-                    "volumen_ventas": vol,
-                    "volumen_autonomo": vol_aut,
-                    "volumen_segunda_voz": vol_sv,
-                    "volumen_separaciones": float(r["volumen_separaciones"] or 0.0),
-                    "comision_asesor": com_asesor,
-                    "comision_supervisor": com_sup,
-                    "total_comisiones": round(com_asesor + com_sup, 2),
+            raw_rows = cur.fetchall() or []
+
+            # Calcular orden cronológico de ventas por asesor en el mes
+            # ("SE COMISIONA A PARTIR DE LA SEGUNDA VENTA")
+            cierres_orden = sorted(
+                [r for r in raw_rows if r["tipo"] != "separacion"],
+                key=lambda x: ((x.get("fecha_ingreso_date") or ""), int(x["id"])),
+            )
+            venta_nro_by_id: dict[int, int] = {}
+            conteo_por_asesor: dict[str, int] = {}
+            for c_row in cierres_orden:
+                ase_k = c_row["asesor"]
+                conteo_por_asesor[ase_k] = conteo_por_asesor.get(ase_k, 0) + 1
+                venta_nro_by_id[int(c_row["id"])] = conteo_por_asesor[ase_k]
+
+            by_asesor: dict[str, dict] = {}
+            detalle_ventas: list[dict] = []
+
+            for r in raw_rows:
+                ase = r["asesor"]
+                b = by_asesor.setdefault(ase, {
+                    "asesor": ase,
+                    "ventas": 0,
+                    "ventas_autonomas": 0,
+                    "ventas_segunda_voz": 0,
+                    "separaciones": 0,
+                    "volumen_ventas": 0.0,
+                    "volumen_autonomo": 0.0,
+                    "volumen_segunda_voz": 0.0,
+                    "volumen_separaciones": 0.0,
+                    "comision_asesor": 0.0,
+                    "comision_supervisor": 0.0,
+                    "total_comisiones": 0.0,
+                    "califica_comision": False,
                 })
+                costo = float(r["costo_lote"] or 0.0)
+                if r["tipo"] == "separacion":
+                    b["separaciones"] += 1
+                    b["volumen_separaciones"] = round(b["volumen_separaciones"] + costo, 2)
+                    continue
+
+                is_sv = (r.get("tipo_cierre") or "").strip() == "Con segunda voz"
+                b["ventas"] += 1
+                if is_sv:
+                    b["ventas_segunda_voz"] += 1
+                    b["volumen_segunda_voz"] = round(b["volumen_segunda_voz"] + costo, 2)
+                else:
+                    b["ventas_autonomas"] += 1
+                    b["volumen_autonomo"] = round(b["volumen_autonomo"] + costo, 2)
+                b["volumen_ventas"] = round(b["volumen_ventas"] + costo, 2)
+                b["califica_comision"] = (not aplicar_segunda_venta) or (b["ventas"] >= 2)
+
+                if r.get("comision_monto") is not None and r.get("comision_pct") is not None:
+                    com_a_base = float(r["comision_monto"])
+                    com_pct = float(r["comision_pct"])
+                    com_s = float(r.get("comision_supervisor") if r.get("comision_supervisor") is not None else round(costo * (pct_supervisor / 100.0), 2))
+                else:
+                    calc = calcular_comision_por_regla(
+                        cur,
+                        proyecto=r.get("proyecto") or "",
+                        costo_lote=costo,
+                        pct_inicial=float(r.get("pct_inicial") or 0.0),
+                        tipo_cierre=r.get("tipo_cierre") or "Cierre autónomo",
+                        fallback_pct_asesor=pct_asesor,
+                        fallback_pct_segunda_voz=pct_segunda_voz,
+                        fallback_pct_supervisor=pct_supervisor,
+                    )
+                    com_a_base = calc["comision_asesor"]
+                    com_pct = calc["pct_comision_aplicado"]
+                    com_s = calc["comision_supervisor"]
+
+                venta_nro = venta_nro_by_id.get(int(r["id"]), 1)
+                if aplicar_segunda_venta and venta_nro == 1:
+                    com_a = 0.0
+                    comision_estado = "primera_venta_no_comisiona"
+                elif com_pct <= 0.0:
+                    com_a = 0.0
+                    comision_estado = "no_aplica"
+                else:
+                    com_a = com_a_base
+                    comision_estado = "comisionable"
+
+                b["comision_asesor"] = round(b["comision_asesor"] + com_a, 2)
+                b["comision_supervisor"] = round(b["comision_supervisor"] + com_s, 2)
+                b["total_comisiones"] = round(b["comision_asesor"] + b["comision_supervisor"], 2)
+
+                detalle_ventas.append({
+                    "id": r["id"],
+                    "codigo": r.get("codigo_correlativo") or f"CIE-{r['id']}",
+                    "fecha": r.get("fecha_ingreso_date") or r.get("fecha_ingreso") or "—",
+                    "asesor": ase,
+                    "venta_nro_mes": venta_nro,
+                    "cliente": r.get("cliente_nombre") or "—",
+                    "lead_id": r.get("lead_id"),
+                    "proyecto": r.get("proyecto") or "—",
+                    "lote": r.get("lote") or "—",
+                    "moneda": r.get("moneda") or "PEN",
+                    "costo_lote": costo,
+                    "monto_inicial": float(r.get("monto_inicial") or 0.0),
+                    "pct_inicial": float(r.get("pct_inicial") or 0.0),
+                    "tipo_cierre": r.get("tipo_cierre") or "Cierre autónomo",
+                    "comision_pct": com_pct,
+                    "comision_base": com_a_base,
+                    "comision_asesor": com_a,
+                    "comision_supervisor": com_s,
+                    "comision_estado": comision_estado,
+                    "legal_estado": r.get("legal_estado") or "sin_enviar",
+                })
+
+            items = sorted(by_asesor.values(), key=lambda x: (x["volumen_ventas"], x["ventas"]), reverse=True)
 
             cur.execute(
                 """
@@ -788,6 +1064,7 @@ def get_comisiones_gerencia(
             "pct_segunda_voz": pct_segunda_voz,
             "pct_supervisor": pct_supervisor,
             "solo_validadas": solo_validadas,
+            "aplicar_segunda_venta": aplicar_segunda_venta,
         },
         "pendientes_legal": {
             "cantidad": pend.get("pendientes_count", 0),
@@ -800,6 +1077,7 @@ def get_comisiones_gerencia(
             "total_comisiones": round(sum(i["total_comisiones"] for i in items), 2),
         },
         "items": items,
+        "detalle_ventas": detalle_ventas,
     }
 
 

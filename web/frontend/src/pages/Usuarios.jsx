@@ -1689,7 +1689,7 @@ export default function Usuarios() {
               <p className="text-xs text-slate-500 py-4 text-center">Cargando historial de evaluaciones...</p>
             ) : evalModal.items.length === 0 ? (
               <p className="text-xs text-slate-500 py-4 text-center">
-                Aún no hay evaluaciones mensuales guardadas para este perfil. Puedes registrar la nota cualitativa (5%) desde el módulo Evaluación CRM.
+                Aún no hay evaluaciones mensuales guardadas para este perfil. Puedes registrar la nota cualitativa (5%) desde el módulo Gestión de Asesores CRM.
               </p>
             ) : (
               <div className="space-y-2 max-h-80 overflow-y-auto">

@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
-import { DollarSign, Plus, TrendingUp, Users, RefreshCw, Pencil, Zap, Wallet } from 'lucide-react'
+import { DollarSign, Plus, TrendingUp, Users, RefreshCw, Pencil, Zap, Wallet, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import useAuthStore from '@/store/authStore'
 import api from '@/lib/api'
 
 const MESES = [
@@ -10,6 +11,8 @@ const MESES = [
 ]
 
 export default function EstrategiasROI() {
+  const { user } = useAuthStore()
+  const isAdmin = user?.role === 'admin' || user?.permissions?._all === true
   const now = new Date()
   const [anio, setAnio] = useState(now.getFullYear())
   const [mes, setMes] = useState(now.getMonth() + 1)
@@ -133,11 +136,18 @@ export default function EstrategiasROI() {
             <TrendingUp size={22} />
           </span>
           <div>
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-              ROI por Estrategia Comercial
-            </h1>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+                ROI y Estrategias
+              </h1>
+              {!isAdmin && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                  <Lock size={10} /> Solo lectura (edición exclusiva Admin)
+                </span>
+              )}
+            </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Combina métricas automáticas del CRM (leads, citas, separaciones y cierres) con edición manual en fila y gasto de Meta/TikTok Ads.
+              Registro de presupuesto invertido por canal/fuente (Widu FB/IG, Conrede, Olimpiada Las Bambas, etc.) y cruce automático con leads, citas, separaciones y ventas.
             </p>
           </div>
         </div>
@@ -148,13 +158,17 @@ export default function EstrategiasROI() {
           </select>
           <Input type="number" value={anio} onChange={e => setAnio(parseInt(e.target.value || now.getFullYear(), 10))} className="w-24 h-9 text-sm" />
           <Button variant="outline" size="sm" onClick={loadData} title="Actualizar"><RefreshCw size={14} /></Button>
-          <Button variant="outline" size="sm" onClick={handleSyncAds} disabled={syncingAds}>
-            <Zap size={14} className="mr-1 text-indigo-600" />
-            {syncingAds ? 'Sincronizando...' : 'Traer gasto Ads'}
-          </Button>
-          <Button size="sm" onClick={openCreateModal}>
-            <Plus size={14} className="mr-1" /> Registrar Inversión
-          </Button>
+          {isAdmin && (
+            <>
+              <Button variant="outline" size="sm" onClick={handleSyncAds} disabled={syncingAds}>
+                <Zap size={14} className="mr-1 text-indigo-600" />
+                {syncingAds ? 'Sincronizando...' : 'Traer gasto Ads'}
+              </Button>
+              <Button size="sm" onClick={openCreateModal}>
+                <Plus size={14} className="mr-1" /> Registrar Inversión
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -201,7 +215,7 @@ export default function EstrategiasROI() {
               <th className="px-4 py-3 text-right">CPL</th>
               <th className="px-4 py-3 text-right">CAC</th>
               <th className="px-4 py-3 text-right">ROI %</th>
-              <th className="px-4 py-3 text-right">Editar</th>
+              {isAdmin && <th className="px-4 py-3 text-right">Editar</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -238,11 +252,13 @@ export default function EstrategiasROI() {
                 <td className={`px-4 py-3 text-right font-bold ${r.roi_pct >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                   {r.monto_invertido > 0 ? `${r.roi_pct}%` : '—'}
                 </td>
-                <td className="px-4 py-3 text-right">
-                  <Button size="sm" variant="outline" onClick={() => openEditRowModal(r)} className="h-7 px-2 text-xs">
-                    <Pencil size={12} className="mr-1" /> Editar
-                  </Button>
-                </td>
+                {isAdmin && (
+                  <td className="px-4 py-3 text-right">
+                    <Button size="sm" variant="outline" onClick={() => openEditRowModal(r)} className="h-7 px-2 text-xs">
+                      <Pencil size={12} className="mr-1" /> Editar
+                    </Button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

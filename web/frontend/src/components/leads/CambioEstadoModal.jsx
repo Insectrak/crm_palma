@@ -3,8 +3,9 @@ import { Dialog, DialogHeader, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
-import { Calendar, AlertCircle, Lock, UserCheck, CheckCircle2, Clock, Sparkles } from 'lucide-react'
+import { Calendar, AlertCircle, Lock, UserCheck, CheckCircle2, Clock, Sparkles, Car } from 'lucide-react'
 import useAuthStore from '@/store/authStore'
+import api from '@/lib/api'
 
 export const MOTIVOS_PERDIDA_OPCIONES = [
   'Descalificado',
@@ -42,7 +43,12 @@ export function normalizeEstadoNombre(str) {
 
 export function isEstadoSeguimiento(estadoNombre) {
   const norm = normalizeEstadoNombre(estadoNombre)
-  return norm.includes('seguimiento') || norm.includes('negociacion') || norm.includes('visita')
+  return norm.includes('seguimiento') || norm.includes('negociacion') || (norm.includes('visita') && !norm.includes('proyecto'))
+}
+
+export function isEstadoVisitaProyecto(estadoNombre) {
+  const norm = normalizeEstadoNombre(estadoNombre)
+  return norm.includes('visita') && norm.includes('proyecto')
 }
 
 export function isEstadoPerdido(estadoNombre) {
@@ -52,7 +58,7 @@ export function isEstadoPerdido(estadoNombre) {
 
 export function isEstadoMatricula(estadoNombre) {
   const norm = normalizeEstadoNombre(estadoNombre)
-  return norm.includes('matricula') || norm.includes('ganad') || norm.includes('cierr') || norm.includes('venta concretad')
+  return norm.includes('matricula') || norm.includes('ganad') || norm.includes('cierr') || norm.includes('venta concretad') || norm.includes('venta cerrad')
 }
 
 export function isEstadoOportunidadFutura(estadoNombre) {
@@ -71,7 +77,7 @@ export function getSubestadosForEstado(estadoNombre) {
   if (norm.includes('perdid') || norm.includes('no interesado') || norm.includes('desist') || norm.includes('descart')) {
     return MOTIVOS_PERDIDA_OPCIONES
   }
-  if (norm.includes('matr') || norm.includes('ganad') || norm.includes('cierr') || norm.includes('venta concretad')) {
+  if (norm.includes('matr') || norm.includes('ganad') || norm.includes('cierr') || norm.includes('venta concretad') || norm.includes('venta cerrad')) {
     return ['Cierre autónomo', 'Con segunda voz']
   }
   if (norm.includes('oportunidad') || (norm.includes('futur') && !norm.includes('pasad'))) {
@@ -86,6 +92,7 @@ export function getSubestadosForEstado(estadoNombre) {
 export function requiresFormularioEspecifico(estadoNombre) {
   return (
     isEstadoSeguimiento(estadoNombre) ||
+    isEstadoVisitaProyecto(estadoNombre) ||
     isEstadoPerdido(estadoNombre) ||
     isEstadoMatricula(estadoNombre) ||
     isEstadoOportunidadFutura(estadoNombre)
@@ -104,6 +111,7 @@ export default function CambioEstadoModal({
 
   const estadoNombre = targetEstado?.nombre || ''
   const isSeguimiento = isEstadoSeguimiento(estadoNombre)
+  const isVisitaProyecto = isEstadoVisitaProyecto(estadoNombre)
   const isPerdido = isEstadoPerdido(estadoNombre)
   const isMatricula = isEstadoMatricula(estadoNombre)
   const isOportunidadFutura = isEstadoOportunidadFutura(estadoNombre)
@@ -117,6 +125,28 @@ export default function CambioEstadoModal({
   const [tipoCierre, setTipoCierre] = useState('Cierre autónomo')
   const [segundaVoz, setSegundaVoz] = useState('')
   const [segundaVozOtro, setSegundaVozOtro] = useState('')
+
+  // Movilidad (Visita a proyecto)
+  const [proyectosList, setProyectosList] = useState([])
+  const [lotesProyecto, setLotesProyecto] = useState([])
+  const [movProyecto, setMovProyecto] = useState('')
+  const [movFechaVisita, setMovFechaVisita] = useState('')
+  const [movQuienesVan, setMovQuienesVan] = useState('')
+  const [movNumAcomp, setMovNumAcomp] = useState(1)
+  const [movPuntoRecojo, setMovPuntoRecojo] = useState('')
+  const [movReferencia, setMovReferencia] = useState('')
+  const [movTipoUnidad, setMovTipoUnidad] = useState('Automovil')
+  const [movObs, setMovObs] = useState('')
+
+  // Venta cerrada -> Inventario + Comisiones
+  const [ventaProyecto, setVentaProyecto] = useState('')
+  const [ventaManzana, setVentaManzana] = useState('')
+  const [ventaLote, setVentaLote] = useState('')
+  const [ventaCostoLote, setVentaCostoLote] = useState('')
+  const [ventaMontoInicial, setVentaMontoInicial] = useState('')
+  const [ventaPctInicial, setVentaPctInicial] = useState('')
+  const [ventaMoneda, setVentaMoneda] = useState('PEN')
+  const [comisionPreview, setComisionPreview] = useState(null)
 
   const [error, setError] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -184,7 +214,69 @@ export default function CambioEstadoModal({
       setSegundaVoz('')
       setSegundaVozOtro('')
     }
+
+    const proyDef = lead?.ficha_tecnica?.proyecto_interes || lead?.proyecto || ''
+    setMovProyecto(proyDef)
+    const dMov = new Date()
+    dMov.setDate(dMov.getDate() + 1)
+    dMov.setHours(10, 0, 0, 0)
+    const movIso = new Date(dMov.getTime() - dMov.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+    setMovFechaVisita(movIso)
+    const leadDisplay = lead?.nombre_completo || `${lead?.nombres || ''} ${lead?.apellidos || ''}`.trim() || 'Cliente'
+    setMovQuienesVan(`Asesor + ${leadDisplay}`)
+    setMovNumAcomp(1)
+    setMovPuntoRecojo('')
+    setMovReferencia('')
+    setMovTipoUnidad('Automovil')
+    setMovObs('')
+
+    setVentaProyecto(proyDef)
+    setVentaManzana('')
+    setVentaLote('')
+    setVentaCostoLote('')
+    setVentaMontoInicial('')
+    setVentaPctInicial('')
+    setVentaMoneda('PEN')
+    setComisionPreview(null)
   }, [open, lead, targetEstado, users])
+
+  useEffect(() => {
+    if (!open || (!isVisitaProyecto && !isMatricula)) return
+    api.get('/api/proyectos').then(r => {
+      if (Array.isArray(r.data)) setProyectosList(r.data)
+    }).catch(() => {})
+  }, [open, isVisitaProyecto, isMatricula])
+
+  useEffect(() => {
+    if (!open || !isMatricula || !ventaProyecto) {
+      setLotesProyecto([])
+      return
+    }
+    api.get('/api/lotes-inventario', { params: { proyecto: ventaProyecto } })
+      .then(r => setLotesProyecto(r.data?.items || []))
+      .catch(() => setLotesProyecto([]))
+  }, [open, isMatricula, ventaProyecto])
+
+  useEffect(() => {
+    if (!open || !isMatricula) return
+    const costo = parseFloat(ventaCostoLote || 0)
+    const pct = parseFloat(ventaPctInicial || 0)
+    if (!ventaProyecto || !(costo > 0)) {
+      setComisionPreview(null)
+      return
+    }
+    const timer = setTimeout(() => {
+      api.get('/api/estrategias-roi/comisiones/preview-calculo', {
+        params: {
+          proyecto: ventaProyecto,
+          costo_lote: costo,
+          pct_inicial: Number.isNaN(pct) ? 0 : pct,
+          tipo_cierre: tipoCierre || 'Cierre autónomo',
+        },
+      }).then(r => setComisionPreview(r.data || null)).catch(() => {})
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [open, isMatricula, ventaProyecto, ventaCostoLote, ventaPctInicial, tipoCierre])
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault()
@@ -201,6 +293,16 @@ export default function CambioEstadoModal({
         return
       }
       payload.fecha_proxima_gestion = new Date(fechaProximaGestion).toISOString()
+    }
+
+    // 1b. Validaciones Visita a proyecto (Solicitud de Movilidad)
+    if (isVisitaProyecto) {
+      if (!movProyecto.trim() || !movFechaVisita || !movQuienesVan.trim() || !movPuntoRecojo.trim()) {
+        setError('Para cambiar a Visita a proyecto debes completar Proyecto/Destino, Fecha, Quiénes van y Punto de recojo.')
+        return
+      }
+      payload.fecha_proxima_gestion = new Date(movFechaVisita).toISOString()
+      payload.accion_proxima_gestion = `Visita a proyecto ${movProyecto.trim()}`
     }
 
     // 2. Validaciones Oportunidad Futura
@@ -261,11 +363,39 @@ export default function CambioEstadoModal({
       } else {
         payload.segunda_voz = null
       }
+
+      if (!ventaProyecto.trim() || !ventaLote.trim() || !(parseFloat(ventaCostoLote || 0) > 0) || ventaMontoInicial === '') {
+        setError('Para registrar la venta debes ingresar Proyecto, Lote, Costo del lote y Cuota inicial pagada.')
+        return
+      }
+      payload.venta_proyecto = ventaProyecto.trim()
+      payload.venta_manzana = ventaManzana.trim()
+      payload.venta_lote = ventaLote.trim()
+      payload.venta_costo_lote = parseFloat(ventaCostoLote)
+      payload.venta_monto_inicial = parseFloat(ventaMontoInicial || 0)
+      payload.venta_pct_inicial = ventaPctInicial !== '' ? parseFloat(ventaPctInicial) : 0
+      payload.venta_moneda = ventaMoneda
     }
 
     setIsSubmitting(true)
     try {
       await onConfirm(payload)
+      if (isVisitaProyecto && lead?.id) {
+        const clienteNom = lead?.nombre_completo || `${lead?.nombres || ''} ${lead?.apellidos || ''}`.trim() || `Lead #${lead.id}`
+        await api.post('/api/movilidad', {
+          lead_id: Number(lead.id),
+          proyecto: movProyecto.trim(),
+          fecha_visita: movFechaVisita.length === 16 ? `${movFechaVisita}:00` : movFechaVisita,
+          punto_recojo: movPuntoRecojo.trim(),
+          referencia_recojo: movReferencia.trim() || null,
+          num_acompanantes: parseInt(movNumAcomp || '0', 10),
+          quienes_van: movQuienesVan.trim(),
+          cliente_nombre: clienteNom,
+          cliente_telefono: lead?.telefono || null,
+          tipo_unidad: movTipoUnidad,
+          observaciones: movObs.trim() || null,
+        })
+      }
       onClose()
     } catch (err) {
       setError(err?.response?.data?.detail || err?.message || 'Error al actualizar el estado.')
@@ -306,8 +436,99 @@ export default function CambioEstadoModal({
             </div>
           )}
 
+          {/* ═════════════════ FORMULARIO: VISITA A PROYECTO (SOLICITUD DE MOVILIDAD) ═════════════════ */}
+          {isVisitaProyecto && (
+            <div className="space-y-3 bg-amber-50/70 border border-amber-200 rounded-xl p-4">
+              <div className="flex items-center gap-2 text-amber-950 font-semibold text-sm">
+                <Car size={16} className="text-amber-700" />
+                <span>Solicitud de Movilidad (Aprobación Supervisora → Leidy)</span>
+              </div>
+              <p className="text-xs text-amber-800">
+                Al guardar, la solicitud pasará primero a tu supervisora y luego a Leidy para asignar chofer, placa y registrar oficialmente la visita.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <Label className="text-xs font-semibold text-gray-700">Destino / Proyecto <span className="text-red-500">*</span></Label>
+                  <Input
+                    required
+                    list="modal-mov-proyectos"
+                    value={movProyecto}
+                    onChange={(e) => setMovProyecto(e.target.value)}
+                    placeholder="Ej: Illary, Puerto Madero..."
+                    className="mt-1 bg-white h-9 text-sm"
+                  />
+                  <datalist id="modal-mov-proyectos">
+                    {proyectosList.map(p => <option key={p.id || p.nombre} value={p.nombre || p} />)}
+                  </datalist>
+                </div>
+                <div>
+                  <Label className="text-xs font-semibold text-gray-700">Fecha y hora del viaje <span className="text-red-500">*</span></Label>
+                  <Input
+                    type="datetime-local"
+                    required
+                    value={movFechaVisita}
+                    onChange={(e) => setMovFechaVisita(e.target.value)}
+                    className="mt-1 bg-white h-9 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-gray-700">¿Quiénes van? <span className="text-red-500">*</span></Label>
+                <Input
+                  required
+                  value={movQuienesVan}
+                  onChange={(e) => setMovQuienesVan(e.target.value)}
+                  placeholder="Ej: Asesor + Cliente + Esposa (2 personas)"
+                  className="mt-1 bg-white h-9 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <Label className="text-xs font-semibold text-gray-700">Punto de recojo <span className="text-red-500">*</span></Label>
+                  <Input
+                    required
+                    value={movPuntoRecojo}
+                    onChange={(e) => setMovPuntoRecojo(e.target.value)}
+                    placeholder="Dirección o referencia exacta"
+                    className="mt-1 bg-white h-9 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-xs font-semibold text-gray-700">Acompañantes</Label>
+                    <Input
+                      type="number" min={0} max={20}
+                      value={movNumAcomp}
+                      onChange={(e) => setMovNumAcomp(e.target.value)}
+                      className="mt-1 bg-white h-9 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold text-gray-700">Unidad</Label>
+                    <select
+                      value={movTipoUnidad}
+                      onChange={(e) => setMovTipoUnidad(e.target.value)}
+                      className="w-full mt-1 h-9 text-xs border border-gray-300 rounded-md px-2 bg-white"
+                    >
+                      <option value="Automovil">Automóvil</option>
+                      <option value="Camioneta SUV">Camioneta SUV</option>
+                      <option value="Van / Minivan">Van / Minivan</option>
+                      <option value="Movilidad propia">Movilidad propia</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <Input
+                value={movObs}
+                onChange={(e) => setMovObs(e.target.value)}
+                placeholder="Observaciones o referencia adicional (opcional)"
+                className="bg-white h-9 text-xs"
+              />
+            </div>
+          )}
+
           {/* ═════════════════ FORMULARIO: EN SEGUIMIENTO ═════════════════ */}
-          {isSeguimiento && (
+          {isSeguimiento && !isVisitaProyecto && (
             <div className="space-y-3 bg-blue-50/50 border border-blue-100 rounded-xl p-4">
               <div className="flex items-center gap-2 text-blue-900 font-medium text-sm">
                 <Calendar size={16} className="text-blue-600" />
@@ -546,6 +767,140 @@ export default function CambioEstadoModal({
                       )}
                     </div>
                   )}
+
+              {/* Datos obligatorios de Venta Cerrada -> Inventario & Comisiones */}
+              <div className="pt-2 border-t border-emerald-200 space-y-2.5">
+                <div className="text-xs font-bold text-emerald-900">
+                  Lote vendido y cálculo de comisión <span className="text-red-500">*</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2">
+                    <Label className="text-[11px] font-semibold text-gray-700">Proyecto <span className="text-red-500">*</span></Label>
+                    <Input
+                      required
+                      list="modal-venta-proyectos"
+                      value={ventaProyecto}
+                      onChange={(e) => setVentaProyecto(e.target.value)}
+                      placeholder="Ej: Illary"
+                      className="mt-1 bg-white h-9 text-sm"
+                    />
+                    <datalist id="modal-venta-proyectos">
+                      {proyectosList.map(p => <option key={p.id || p.nombre} value={p.nombre || p} />)}
+                    </datalist>
+                  </div>
+                  <div>
+                    <Label className="text-[11px] font-semibold text-gray-700">Moneda</Label>
+                    <select value={ventaMoneda} onChange={e => setVentaMoneda(e.target.value)} className="w-full mt-1 h-9 text-xs border rounded-md px-2 bg-white">
+                      <option value="PEN">PEN (S/)</option>
+                      <option value="USD">USD (US$)</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <Label className="text-[11px] font-semibold text-gray-700">Manzana</Label>
+                    <Input value={ventaManzana} onChange={e => setVentaManzana(e.target.value)} placeholder="Mz." className="mt-1 bg-white h-9 text-sm" />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] font-semibold text-gray-700">Lote <span className="text-red-500">*</span></Label>
+                    <Input
+                      required
+                      list="modal-venta-lotes"
+                      value={ventaLote}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setVentaLote(val)
+                        const match = lotesProyecto.find(lt => String(lt.lote).toLowerCase() === val.trim().toLowerCase() && (!ventaManzana || String(lt.manzana || '').toLowerCase() === ventaManzana.trim().toLowerCase()))
+                        if (match) {
+                          if (match.manzana && !ventaManzana) setVentaManzana(match.manzana)
+                          if (match.precio_lista) setVentaCostoLote(String(match.precio_lista))
+                          if (match.moneda) setVentaMoneda(match.moneda)
+                        }
+                      }}
+                      placeholder="Ej: 12"
+                      className="mt-1 bg-white h-9 text-sm"
+                    />
+                    <datalist id="modal-venta-lotes">
+                      {lotesProyecto.map(lt => (
+                        <option key={lt.id} value={lt.lote}>
+                          {lt.manzana ? `Mz.${lt.manzana} Lt.${lt.lote}` : `Lt.${lt.lote}`} ({lt.estado})
+                        </option>
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <Label className="text-[11px] font-semibold text-gray-700">Costo lote <span className="text-red-500">*</span></Label>
+                    <Input
+                      required
+                      type="number" step="0.01" min={1}
+                      value={ventaCostoLote}
+                      onChange={(e) => {
+                        const c = e.target.value
+                        setVentaCostoLote(c)
+                        const cNum = parseFloat(c || 0)
+                        if (cNum > 0 && ventaMontoInicial !== '') {
+                          setVentaPctInicial(((parseFloat(ventaMontoInicial) / cNum) * 100).toFixed(2))
+                        }
+                      }}
+                      placeholder="Ej: 45000"
+                      className="mt-1 bg-white h-9 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-[11px] font-semibold text-gray-700">Cuota inicial pagada <span className="text-red-500">*</span></Label>
+                    <Input
+                      required
+                      type="number" step="0.01" min={0}
+                      value={ventaMontoInicial}
+                      onChange={(e) => {
+                        const m = e.target.value
+                        setVentaMontoInicial(m)
+                        const cNum = parseFloat(ventaCostoLote || 0)
+                        if (cNum > 0 && m !== '') {
+                          setVentaPctInicial(((parseFloat(m) / cNum) * 100).toFixed(2))
+                        }
+                      }}
+                      placeholder="Ej: 10000"
+                      className="mt-1 bg-white h-9 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] font-semibold text-gray-700">% Inicial</Label>
+                    <Input
+                      type="number" step="0.01" min={0} max={100}
+                      value={ventaPctInicial}
+                      onChange={(e) => {
+                        const pVal = e.target.value
+                        setVentaPctInicial(pVal)
+                        const cNum = parseFloat(ventaCostoLote || 0)
+                        if (cNum > 0 && pVal !== '') {
+                          setVentaMontoInicial(((cNum * parseFloat(pVal)) / 100).toFixed(2))
+                        }
+                      }}
+                      placeholder="Ej: 20"
+                      className="mt-1 bg-white h-9 text-sm"
+                    />
+                  </div>
+                </div>
+                {comisionPreview && (
+                  <div className={`p-2.5 rounded-lg border text-[11px] space-y-1 ${comisionPreview.no_aplica ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-white border-emerald-200 text-emerald-900'}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>
+                        Regla: <b>{comisionPreview.regla_label}</b> (
+                        {comisionPreview.no_aplica ? 'NO APLICA · 0%' : `${comisionPreview.pct_comision_aplicado}%`})
+                      </span>
+                      <span className={`font-bold ${comisionPreview.no_aplica ? 'text-rose-700' : 'text-emerald-700'}`}>
+                        {comisionPreview.no_aplica ? 'NO APLICA' : `Comisión: ${ventaMoneda === 'USD' ? 'US$' : 'S/'} ${Number(comisionPreview.comision_asesor || 0).toLocaleString()}`}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Se comisiona a partir de la segunda venta del mes según cuadro vigente.
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

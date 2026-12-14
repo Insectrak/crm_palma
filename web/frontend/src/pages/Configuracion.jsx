@@ -1302,8 +1302,8 @@ function EquiposManager() {
                               disabled={saving === e.asesor_id}
                               title={selected === REMOVE_VALUE ? 'Confirmar quitar del equipo' : 'Confirmar movimiento'}
                               className={`p-1 rounded text-white disabled:opacity-50 shrink-0 ${selected === REMOVE_VALUE
-                                  ? 'bg-red-500 hover:bg-red-600'
-                                  : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)]'
+                                ? 'bg-red-500 hover:bg-red-600'
+                                : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)]'
                                 }`}
                             >
                               {saving === e.asesor_id ? <Loader size={12} className="animate-spin" /> : <Check size={12} />}
@@ -3374,8 +3374,8 @@ function WaBabasManager({ onChange } = {}) {
                       </span>
                     )}
                     <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${b.activo
-                        ? 'bg-green-50 text-green-700 border border-green-200'
-                        : 'bg-gray-100 text-gray-600 border border-gray-200'
+                      ? 'bg-green-50 text-green-700 border border-green-200'
+                      : 'bg-gray-100 text-gray-600 border border-gray-200'
                       }`}>
                       {b.activo ? <CheckCircle size={10} /> : <XCircle size={10} />}
                       {b.activo ? 'Activa' : 'Inactiva'}
@@ -3797,8 +3797,8 @@ function WaNumbersManager({ onChange } = {}) {
                   </td>
                   <td className="px-3 py-2.5">
                     <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${n.activo
-                        ? 'bg-green-50 text-green-700 border border-green-200'
-                        : 'bg-gray-100 text-gray-600 border border-gray-200'
+                      ? 'bg-green-50 text-green-700 border border-green-200'
+                      : 'bg-gray-100 text-gray-600 border border-gray-200'
                       }`}>
                       {n.activo ? <CheckCircle size={10} /> : <XCircle size={10} />}
                       {n.activo ? 'Activa' : 'Inactiva'}
@@ -3930,8 +3930,8 @@ export function WhatsAppSettings() {
               onClick={() => handleChange(opt.id)}
               disabled={!isAdmin || saving}
               className={`text-left rounded-2xl border p-4 transition-all ${isActive
-                  ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/5 ring-2 ring-[var(--brand-primary)]/20'
-                  : 'border-gray-200 hover:border-gray-300 bg-white'
+                ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/5 ring-2 ring-[var(--brand-primary)]/20'
+                : 'border-gray-200 hover:border-gray-300 bg-white'
                 } ${(!isAdmin || saving) ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
             >
               <div className="flex items-center gap-3 mb-2">
@@ -4261,8 +4261,8 @@ function AiClassifierConfigSection() {
                   type="button"
                   onClick={() => update({ provider: key })}
                   className={`text-left p-3 rounded-xl border-2 transition-all ${active
-                      ? 'border-indigo-500 bg-indigo-50/50 shadow-sm'
-                      : 'border-gray-200 hover:border-gray-300 bg-white'
+                    ? 'border-indigo-500 bg-indigo-50/50 shadow-sm'
+                    : 'border-gray-200 hover:border-gray-300 bg-white'
                     }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -4281,8 +4281,8 @@ function AiClassifierConfigSection() {
           {/* Result del health check */}
           {health && (
             <div className={`rounded-lg p-3 mb-4 text-xs flex items-start gap-2 ${health.ok
-                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border border-red-200 text-red-700'
+              ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+              : 'bg-red-50 border border-red-200 text-red-700'
               }`}>
               {health.ok ? <CheckCircle size={14} className="shrink-0 mt-0.5" /> : <XCircle size={14} className="shrink-0 mt-0.5" />}
               <div className="flex-1 min-w-0">
@@ -4880,10 +4880,10 @@ function NotificationsConfigSection() {
           no se enviarian. */}
       {fcm && (
         <section className={`bg-white border rounded-2xl p-5 shadow-sm mt-4 ${fcm.initialized
-            ? 'border-emerald-200'
-            : fcm.has_credentials
-              ? 'border-amber-200'
-              : 'border-red-200'
+          ? 'border-emerald-200'
+          : fcm.has_credentials
+            ? 'border-amber-200'
+            : 'border-red-200'
           }`}>
           <div className="flex items-start justify-between gap-3 mb-4">
             <div className="flex items-start gap-3">
@@ -4899,10 +4899,10 @@ function NotificationsConfigSection() {
             </div>
             {/* Badge de status */}
             <div className={`shrink-0 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full border ${fcm.initialized
-                ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
-                : fcm.has_credentials
-                  ? 'bg-amber-100 text-amber-700 border-amber-200'
-                  : 'bg-red-100 text-red-700 border-red-200'
+              ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+              : fcm.has_credentials
+                ? 'bg-amber-100 text-amber-700 border-amber-200'
+                : 'bg-red-100 text-red-700 border-red-200'
               }`}>
               <div className={`w-1.5 h-1.5 rounded-full ${fcm.initialized ? 'bg-emerald-500' : fcm.has_credentials ? 'bg-amber-500' : 'bg-red-500'
                 }`} />
@@ -5005,8 +5005,8 @@ function NotificationsConfigSection() {
 
           {fcmTestResult && (
             <div className={`mt-4 rounded-lg p-3 text-xs flex items-start gap-2 ${fcmTestResult.ok
-                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border border-red-200 text-red-700'
+              ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+              : 'bg-red-50 border border-red-200 text-red-700'
               }`}>
               {fcmTestResult.ok ? <CheckCircle size={14} className="shrink-0 mt-0.5" /> : <XCircle size={14} className="shrink-0 mt-0.5" />}
               <div className="flex-1">
@@ -5434,8 +5434,8 @@ function MyNotificationPrefsSection() {
                 quiet_hours_end: null,
               })}
               className={`p-3 rounded-xl border text-left transition ${!personalOverride
-                  ? 'border-indigo-300 bg-indigo-50/50 ring-2 ring-indigo-200'
-                  : 'border-gray-200 hover:border-gray-300'
+                ? 'border-indigo-300 bg-indigo-50/50 ring-2 ring-indigo-200'
+                : 'border-gray-200 hover:border-gray-300'
                 }`}
             >
               <div className="text-xs font-semibold text-gray-700">Usar el global</div>
@@ -5453,8 +5453,8 @@ function MyNotificationPrefsSection() {
                 quiet_hours_end: prefs.quiet_hours_end || globalQh?.end || '08:00',
               })}
               className={`p-3 rounded-xl border text-left transition ${personalOverride
-                  ? 'border-indigo-300 bg-indigo-50/50 ring-2 ring-indigo-200'
-                  : 'border-gray-200 hover:border-gray-300'
+                ? 'border-indigo-300 bg-indigo-50/50 ring-2 ring-indigo-200'
+                : 'border-gray-200 hover:border-gray-300'
                 }`}
             >
               <div className="text-xs font-semibold text-gray-700">Personalizar</div>
@@ -5557,8 +5557,8 @@ function MyNotificationPrefsSection() {
                         type="button"
                         onClick={() => setEventState(evt, 'all_time')}
                         className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${state === 'all_time'
-                            ? 'border-red-300 bg-red-50 text-red-700 ring-2 ring-red-200'
-                            : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
+                          ? 'border-red-300 bg-red-50 text-red-700 ring-2 ring-red-200'
+                          : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
                           }`}
                       >
                         Todo el tiempo
@@ -5568,8 +5568,8 @@ function MyNotificationPrefsSection() {
                       type="button"
                       onClick={() => setEventState(evt, 'active_hours')}
                       className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${state === 'active_hours'
-                          ? 'border-indigo-300 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-200'
-                          : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
+                        ? 'border-indigo-300 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-200'
+                        : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
                         }`}
                     >
                       En horario activo
@@ -5578,8 +5578,8 @@ function MyNotificationPrefsSection() {
                       type="button"
                       onClick={() => setEventState(evt, 'never')}
                       className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${state === 'never'
-                          ? 'border-gray-400 bg-gray-100 text-gray-800 ring-2 ring-gray-300'
-                          : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
+                        ? 'border-gray-400 bg-gray-100 text-gray-800 ring-2 ring-gray-300'
+                        : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
                         }`}
                     >
                       Nunca
@@ -5683,8 +5683,8 @@ function MobileSyncSection() {
                 type="button"
                 onClick={() => setMinutes(preset)}
                 className={`text-xs py-2 rounded-lg border transition ${minutes === preset
-                    ? 'bg-[var(--brand-primary)]/10 border-[var(--brand-primary)]/30 text-[var(--brand-primary)] font-semibold'
-                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  ? 'bg-[var(--brand-primary)]/10 border-[var(--brand-primary)]/30 text-[var(--brand-primary)] font-semibold'
+                  : 'border-gray-200 text-gray-600 hover:bg-gray-50'
                   }`}
               >
                 {preset} min
@@ -5891,8 +5891,8 @@ function LeadAutomationConfigSection() {
 
       {/* Tarjeta de Control Maestro */}
       <div className={`p-5 rounded-2xl border transition-all ${isEnabled
-          ? 'bg-emerald-50/50 border-emerald-200'
-          : 'bg-amber-50/40 border-amber-200'
+        ? 'bg-emerald-50/50 border-emerald-200'
+        : 'bg-amber-50/40 border-amber-200'
         }`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -5902,8 +5902,8 @@ function LeadAutomationConfigSection() {
                 Estado del Motor: {isEnabled ? 'ACTIVADO' : 'DESHABILITADO'}
               </span>
               <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${isEnabled
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : 'bg-amber-100 text-amber-800'
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-amber-100 text-amber-800'
                 }`}>
                 {isEnabled ? 'En ejecución automática' : 'Apagado / Sin cambios automáticos'}
               </span>
@@ -5966,8 +5966,8 @@ function LeadAutomationConfigSection() {
                 <div
                   key={regla.id || idx}
                   className={`p-4 rounded-xl border transition-all ${regla.activo
-                      ? 'bg-gray-50/50 border-gray-200 hover:border-gray-300'
-                      : 'bg-gray-100/50 border-gray-200 opacity-60'
+                    ? 'bg-gray-50/50 border-gray-200 hover:border-gray-300'
+                    : 'bg-gray-100/50 border-gray-200 opacity-60'
                     }`}
                 >
                   <div className="flex flex-col md:flex-row md:items-center gap-3 justify-between">
@@ -6099,8 +6099,8 @@ function LeadAutomationConfigSection() {
                 <div
                   key={regla.id || idx}
                   className={`p-4 rounded-xl border transition-all ${regla.activo
-                      ? 'bg-gray-50/50 border-gray-200 hover:border-gray-300'
-                      : 'bg-gray-100/50 border-gray-200 opacity-60'
+                    ? 'bg-gray-50/50 border-gray-200 hover:border-gray-300'
+                    : 'bg-gray-100/50 border-gray-200 opacity-60'
                     }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
@@ -6433,8 +6433,8 @@ function ChocolateoConfigSection() {
 
       {/* Interruptor principal */}
       <div className={`p-5 rounded-2xl border transition-all ${isEnabled
-          ? 'bg-emerald-50/50 border-emerald-200'
-          : 'bg-amber-50/40 border-amber-200'
+        ? 'bg-emerald-50/50 border-emerald-200'
+        : 'bg-amber-50/40 border-amber-200'
         }`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -6518,11 +6518,10 @@ function ChocolateoConfigSection() {
                   key={est.id}
                   type="button"
                   onClick={() => toggleEstadoId(est.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer ${
-                    selected
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer ${selected
                       ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                       : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-indigo-300'
-                  }`}
+                    }`}
                 >
                   <span
                     className="w-2 h-2 rounded-full"
@@ -6547,11 +6546,10 @@ function ChocolateoConfigSection() {
           <button
             type="button"
             onClick={() => setConfig(prev => ({ ...prev, modo_reasignacion: 'reasignar_round_robin' }))}
-            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-              config?.modo_reasignacion !== 'bolsa_comun'
+            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${config?.modo_reasignacion !== 'bolsa_comun'
                 ? 'border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500'
                 : 'border-gray-200 hover:border-gray-300'
-            }`}
+              }`}
           >
             <div className="text-xs font-bold text-gray-900">Reasignación automática (Round-Robin)</div>
             <div className="text-[11px] text-gray-500 mt-0.5">
@@ -6562,11 +6560,10 @@ function ChocolateoConfigSection() {
           <button
             type="button"
             onClick={() => setConfig(prev => ({ ...prev, modo_reasignacion: 'bolsa_comun' }))}
-            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-              config?.modo_reasignacion === 'bolsa_comun'
+            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${config?.modo_reasignacion === 'bolsa_comun'
                 ? 'border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500'
                 : 'border-gray-200 hover:border-gray-300'
-            }`}
+              }`}
           >
             <div className="text-xs font-bold text-gray-900">Enviar a Bolsa común (sin asesor)</div>
             <div className="text-[11px] text-gray-500 mt-0.5">
@@ -7112,8 +7109,8 @@ export default function Configuracion() {
                               data-config-tab={t.id}
                               onClick={() => handleTabClick(t.id)}
                               className={`w-full flex items-center gap-2.5 pl-3 pr-2.5 py-2 rounded-lg text-sm text-left transition-colors ${isActive
-                                  ? 'bg-[var(--brand-primary)]/[0.06] text-gray-900 font-semibold'
-                                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                                ? 'bg-[var(--brand-primary)]/[0.06] text-gray-900 font-semibold'
+                                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                                 }`}
                             >
                               <Icon
@@ -7295,8 +7292,8 @@ export default function Configuracion() {
                       type="button"
                       onClick={() => setTheme('light')}
                       className={`p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${!isDark
-                          ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/[0.04] ring-2 ring-[var(--brand-primary)]/20'
-                          : 'border-gray-200 hover:border-gray-300'
+                        ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/[0.04] ring-2 ring-[var(--brand-primary)]/20'
+                        : 'border-gray-200 hover:border-gray-300'
                         }`}
                     >
                       <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${!isDark ? 'bg-amber-100 text-amber-600' : 'bg-gray-100 text-gray-500'}`}>
@@ -7315,8 +7312,8 @@ export default function Configuracion() {
                       type="button"
                       onClick={() => setTheme('dark')}
                       className={`p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${isDark
-                          ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/[0.04] ring-2 ring-[var(--brand-primary)]/20'
-                          : 'border-gray-200 hover:border-gray-300'
+                        ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/[0.04] ring-2 ring-[var(--brand-primary)]/20'
+                        : 'border-gray-200 hover:border-gray-300'
                         }`}
                     >
                       <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${isDark ? 'bg-indigo-900/50 text-indigo-400' : 'bg-gray-100 text-gray-500'}`}>

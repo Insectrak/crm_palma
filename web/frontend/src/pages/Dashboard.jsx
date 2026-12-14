@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Users, UserCheck, Phone, TrendingUp, TrendingDown, Minus,
-  AlertCircle, RefreshCw, Zap, CalendarCheck, UserPlus, X, Target,
+  AlertCircle, RefreshCw, Zap, CalendarCheck, UserPlus, X, Target, Car, Clock,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import useAuthStore from '@/store/authStore'
@@ -797,6 +797,7 @@ export default function Dashboard() {
   const [tendenciaSemanal, setTendenciaSemanal] = useState({ semanas: [] })
   // V094 — re-engagement workflow summary para card "Recontactos".
   const [recontactos, setRecontactos] = useState(null)
+  const [movilidadPendientes, setMovilidadPendientes] = useState({ total_pendientes: 0, pendiente_supervisor_count: 0, aprobada_supervisor_count: 0, items: [] })
   const [isLoading,  setIsLoading]  = useState(true)
   const [error,      setError]      = useState(null)
   const [aiGreeting, setAiGreeting] = useState('')
@@ -850,6 +851,9 @@ export default function Dashboard() {
         setAsesores(results[teamOffset].data)
         setActividad(results[teamOffset + 1].data)
       }
+      api.get('/api/movilidad/mis-pendientes')
+        .then(r => setMovilidadPendientes(r.data || { total_pendientes: 0, items: [] }))
+        .catch(() => {})
     } catch (err) {
       setError(err.response?.data?.detail || 'Error al cargar el dashboard.')
     } finally {
@@ -1014,6 +1018,47 @@ export default function Dashboard() {
           onClickPendientes={() => navigate('/leads?alerta=pendientes')}
           onClickNextLead={(lead) => navigate(`/leads/${lead.id}`)}
         />
+      )}
+
+      {/* ── Aviso visual: Solicitudes de Movilidad pendientes de aprobación ── */}
+      {movilidadPendientes?.total_pendientes > 0 && (
+        <div
+          onClick={() => navigate('/movilidad')}
+          className="cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 shadow-2xs hover:bg-amber-100/70 transition-colors"
+        >
+          <div className="flex items-start gap-3">
+            <span className="p-2 rounded-lg bg-amber-100 text-amber-800 shrink-0">
+              <Car size={18} />
+            </span>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-bold text-amber-950 dark:text-amber-200">
+                  Pendiente de aprobación · Movilidad ({movilidadPendientes.total_pendientes})
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">
+                  <Clock size={10} /> Requiere seguimiento
+                </span>
+              </div>
+              <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
+                {movilidadPendientes.pendiente_supervisor_count > 0 && (
+                  <span>
+                    <b>{movilidadPendientes.pendiente_supervisor_count}</b> viaje(s) esperando aprobación de tu supervisora
+                    {movilidadPendientes.aprobada_supervisor_count > 0 ? ' · ' : '. '}
+                  </span>
+                )}
+                {movilidadPendientes.aprobada_supervisor_count > 0 && (
+                  <span>
+                    <b>{movilidadPendientes.aprobada_supervisor_count}</b> aprobado(s) por supervisora esperando chofer/placa de Leidy.
+                  </span>
+                )}
+                {' '}Haz seguimiento para confirmar tu visita a proyecto.
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-bold text-amber-900 dark:text-amber-200 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-amber-300 shrink-0 self-start sm:self-center">
+            Ver viajes →
+          </span>
+        </div>
       )}
 
       {/* ── Alerta: leads urgentes sin contactar ── */}

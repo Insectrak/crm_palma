@@ -1452,10 +1452,26 @@ class LeadUpdate(BaseModel):
     segunda_voz: Optional[str] = None
     # V119: gestión especial por administración
     gestion_especial_admin: Optional[bool] = None
+    # V139: datos de Venta cerrada -> Inventario + Comisiones
+    venta_proyecto: Optional[str] = None
+    venta_manzana: Optional[str] = None
+    venta_lote: Optional[str] = None
+    venta_costo_lote: Optional[float] = None
+    venta_monto_inicial: Optional[float] = None
+    venta_pct_inicial: Optional[float] = None
+    venta_moneda: Optional[str] = "PEN"
     # V124: Ficha técnica / Cuestionario de descubrimiento comercial
     ficha_tecnica: Optional[dict] = None
     # V133: Subestado vinculado al estado
     subestado_id: Optional[int] = None
+    # V139: Datos de cierre / Venta cerrada -> Inventario + Comisiones
+    venta_proyecto: Optional[str] = None
+    venta_manzana: Optional[str] = None
+    venta_lote: Optional[str] = None
+    venta_costo_lote: Optional[float] = None
+    venta_monto_inicial: Optional[float] = None
+    venta_pct_inicial: Optional[float] = None
+    venta_moneda: Optional[str] = "PEN"
 
     @field_validator("calidad", mode="before")
     @classmethod
@@ -1481,6 +1497,15 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
     # Distinguimos "no enviado" de "enviado como null" para que `asesor_id`
     # pueda explícitamente liberarse (None) sin que se confunda con omisión.
     sent = data.model_dump(exclude_unset=True)
+    venta_payload = {
+        "proyecto": sent.pop("venta_proyecto", None),
+        "manzana": sent.pop("venta_manzana", None),
+        "lote": sent.pop("venta_lote", None),
+        "costo_lote": sent.pop("venta_costo_lote", None),
+        "monto_inicial": sent.pop("venta_monto_inicial", None),
+        "pct_inicial": sent.pop("venta_pct_inicial", None),
+        "moneda": sent.pop("venta_moneda", None) or "PEN",
+    }
 
     # Field-Level Security (ADR-0011 Sprint 5): rechazar si el usuario intenta
     # tocar campos que su rol no puede editar. Devolvemos 403 con la lista
@@ -1824,6 +1849,38 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("[leads.update] error registrando historial lead=%s: %s", lead_id, exc)
 
+                # V139: Si viene cierre / venta cerrada con proyecto, lote y costo, sincronizar inventario y comisiones
+                if (
+                    venta_payload.get("proyecto")
+                    and venta_payload.get("lote")
+                    and venta_payload.get("costo_lote")
+                    and float(venta_payload["costo_lote"]) > 0
+                ):
+                    from app.services.comisiones_service import registrar_venta_cerrada_en_inventario_y_comisiones
+                    asesor_uid = fields.get("asesor_id") if "asesor_id" in fields else (str(prev_row.get("asesor_id")) if prev_row and prev_row.get("asesor_id") else None)
+                    asesor_nom = "Sin asignar"
+                    if asesor_uid:
+                        cur.execute("SELECT TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')) AS n FROM auth.users WHERE id = %s::uuid", (asesor_uid,))
+                        u_r = cur.fetchone()
+                        if u_r and (u_r.get("n") or "").strip():
+                            asesor_nom = u_r["n"].strip()
+                    registrar_venta_cerrada_en_inventario_y_comisiones(
+                        cur,
+                        lead_id=lead_id,
+                        asesor_id=asesor_uid,
+                        asesor_nombre=asesor_nom,
+                        proyecto=str(venta_payload["proyecto"]),
+                        manzana=str(venta_payload.get("manzana") or ""),
+                        lote=str(venta_payload["lote"]),
+                        costo_lote=float(venta_payload["costo_lote"]),
+                        monto_inicial=float(venta_payload["monto_inicial"]) if venta_payload.get("monto_inicial") is not None else None,
+                        pct_inicial=float(venta_payload["pct_inicial"]) if venta_payload.get("pct_inicial") is not None else None,
+                        moneda=str(venta_payload.get("moneda") or "PEN"),
+                        tipo_cierre=str(fields.get("tipo_cierre") or (prev_row.get("tipo_cierre") if prev_row else None) or "Cierre autónomo"),
+                        registrado_desde="venta_cerrada_crm",
+                        created_by=current_user.user_id,
+                    )
+
                 is_admin = getattr(current_user, "role", None) in ("admin", Role.ADMIN.value)
 
                 # V119: Toggle explícito de gestión especial por administración desde el payload
@@ -1961,6 +2018,14 @@ class EstadoUpdate(BaseModel):
     segunda_voz: Optional[str] = None
     # V119: gestión especial por administración
     gestion_especial_admin: Optional[bool] = None
+    # V139: datos de Venta cerrada -> Inventario + Comisiones
+    venta_proyecto: Optional[str] = None
+    venta_manzana: Optional[str] = None
+    venta_lote: Optional[str] = None
+    venta_costo_lote: Optional[float] = None
+    venta_monto_inicial: Optional[float] = None
+    venta_pct_inicial: Optional[float] = None
+    venta_moneda: Optional[str] = "PEN"
 
 
 # IMPORTANTE: /bulk/estado DEBE declararse antes que /{lead_id}/estado
@@ -2178,10 +2243,23 @@ def update_estado(lead_id: int, data: EstadoUpdate, current_user: TokenData = De
             for _s, _d in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u")):
                 est_norm = est_norm.replace(_s, _d)
 
-            is_matricula = any(w in est_norm for w in ["matr", "ganad", "cierr", "venta concretad"])
+            is_matricula = any(w in est_norm for w in ["matr", "ganad", "cierr", "venta concretad", "venta cerrad"])
             is_perdido = any(w in est_norm for w in ["perdid", "no interesad", "desist", "descart"])
             is_seguimiento = any(w in est_norm for w in ["seguimiento", "negociacion", "visita"])
             is_oportunidad = "oportunidad" in est_norm or "futur" in est_norm
+
+            if is_matricula and "venta cerrad" in est_norm:
+                if (
+                    not (data.venta_proyecto and data.venta_proyecto.strip())
+                    or not (data.venta_lote and data.venta_lote.strip())
+                    or data.venta_costo_lote is None
+                    or float(data.venta_costo_lote) <= 0
+                    or (data.venta_monto_inicial is None and data.venta_pct_inicial is None)
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Para marcar como Venta cerrada debes ingresar Proyecto, Lote, Costo del lote y Cuota inicial (% o monto).",
+                    )
 
             if is_matricula:
                 if not data.tipo_cierre or not data.tipo_cierre.strip():
@@ -2402,6 +2480,40 @@ def update_estado(lead_id: int, data: EstadoUpdate, current_user: TokenData = De
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[leads.update_estado] error registrando historial lead=%s: %s", lead_id, exc)
 
+            # V139: Si se cierra venta con proyecto/lote/costo, actualizar inventario + comisiones
+            venta_res = None
+            if (
+                is_matricula
+                and data.venta_proyecto and data.venta_proyecto.strip()
+                and data.venta_lote and data.venta_lote.strip()
+                and data.venta_costo_lote is not None
+                and float(data.venta_costo_lote) > 0
+            ):
+                from app.services.comisiones_service import registrar_venta_cerrada_en_inventario_y_comisiones
+                asesor_uid = str(prev_row.get("asesor_id")) if prev_row and prev_row.get("asesor_id") else None
+                asesor_nom = "Sin asignar"
+                if asesor_uid:
+                    cur.execute("SELECT TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')) AS n FROM auth.users WHERE id = %s::uuid", (asesor_uid,))
+                    ur = cur.fetchone()
+                    if ur and (ur.get("n") or "").strip():
+                        asesor_nom = ur["n"].strip()
+                venta_res = registrar_venta_cerrada_en_inventario_y_comisiones(
+                    cur,
+                    lead_id=lead_id,
+                    asesor_id=asesor_uid,
+                    asesor_nombre=asesor_nom,
+                    proyecto=data.venta_proyecto.strip(),
+                    manzana=(data.venta_manzana or "").strip(),
+                    lote=data.venta_lote.strip(),
+                    costo_lote=float(data.venta_costo_lote),
+                    monto_inicial=float(data.venta_monto_inicial) if data.venta_monto_inicial is not None else None,
+                    pct_inicial=float(data.venta_pct_inicial) if data.venta_pct_inicial is not None else None,
+                    moneda=data.venta_moneda or "PEN",
+                    tipo_cierre=data.tipo_cierre or "Cierre autónomo",
+                    registrado_desde="venta_cerrada_crm",
+                    created_by=current_user.user_id,
+                )
+
             # V058: encolar webhook lead.status_changed si el lead viene
             # de un proveedor con webhook configurado. Solo si realmente
             # cambio el estado (no si seleccionaron el mismo).
@@ -2430,7 +2542,7 @@ def update_estado(lead_id: int, data: EstadoUpdate, current_user: TokenData = De
         from app.services import webhook_service
         webhook_service.dispatch_async(webhook_delivery_id)
 
-    return {"message": "Estado actualizado"}
+    return {"message": "Estado actualizado", **({"venta_comision": venta_res} if venta_res else {})}
 
 
 # ---------------------------------------------------------------------------

@@ -24,7 +24,7 @@ import api from '@/lib/api'
 import { fireAssignmentChanged } from '@/lib/events'
 import { buildTeamGroups, flattenGroups } from '@/lib/teamGroups'
 import { normalizePhonePEEdit } from '@/lib/phone'
-import CambioEstadoModal, { isEstadoSeguimiento, isEstadoPerdido, isEstadoMatricula, isEstadoOportunidadFutura, MOTIVOS_PERDIDA_OPCIONES, ACCIONES_OPORTUNIDAD_FUTURA_OPCIONES, requiresFormularioEspecifico } from '@/components/leads/CambioEstadoModal'
+import CambioEstadoModal, { isEstadoSeguimiento, isEstadoVisitaProyecto, isEstadoPerdido, isEstadoMatricula, isEstadoOportunidadFutura, MOTIVOS_PERDIDA_OPCIONES, ACCIONES_OPORTUNIDAD_FUTURA_OPCIONES, requiresFormularioEspecifico } from '@/components/leads/CambioEstadoModal'
 import FichaTecnicaCard from '@/components/leads/FichaTecnicaCard'
 import ExpedienteLegalCard from '@/components/leads/ExpedienteLegalCard'
 import LeadHistorialCambios from '@/components/leads/LeadHistorialCambios'
@@ -1737,6 +1737,19 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
     motivo_perdida_otro: lead.motivo_perdida_otro || '',
     tipo_cierre: lead.tipo_cierre || '',
     segunda_voz: lead.segunda_voz || '',
+    venta_proyecto: lead.ficha_tecnica?.proyecto_interes || lead.proyecto || '',
+    venta_manzana: '',
+    venta_lote: '',
+    venta_costo_lote: '',
+    venta_monto_inicial: '',
+    venta_pct_inicial: '',
+    venta_moneda: 'PEN',
+    mov_proyecto: lead.ficha_tecnica?.proyecto_interes || lead.proyecto || '',
+    mov_fecha_visita: '',
+    mov_quienes_van: `Asesor + ${`${lead.nombres || ''} ${lead.apellidos || ''}`.trim() || 'Cliente'}`,
+    mov_punto_recojo: '',
+    mov_num_acompanantes: 1,
+    mov_tipo_unidad: 'Automovil',
     // V060: 'proyecto' y 'estrategia' ya no se editan desde la UI.
     // Si hay datos legacy se preservan en DB pero no se envian en el PATCH.
   })
@@ -1827,14 +1840,23 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
     // V102 — Validaciones específicas según el estado seleccionado
     const selectedEstadoObj = (estados || []).find(e => String(e.id) === String(form.estado_id))
     const isSeg = isEstadoSeguimiento(selectedEstadoObj?.nombre)
+    const isVisProy = isEstadoVisitaProyecto(selectedEstadoObj?.nombre)
+    const estadoChangedToVisProy = isVisProy && String(form.estado_id) !== String(lead.estado_id || '')
     const isOpor = isEstadoOportunidadFutura(selectedEstadoObj?.nombre)
     const isPerd = isEstadoPerdido(selectedEstadoObj?.nombre)
     const isMatr = isEstadoMatricula(selectedEstadoObj?.nombre)
+    const estadoChangedToMatr = isMatr && String(form.estado_id) !== String(lead.estado_id || '')
     const isSup = _editUser?.role === 'supervisor'
 
     if (isSeg) {
       if (!form.fecha_proxima_gestion || !form.fecha_proxima_gestion.trim()) {
         errors.fecha_proxima_gestion = 'La fecha y hora de próxima gestión es obligatoria para este estado.'
+      }
+    }
+
+    if (estadoChangedToVisProy) {
+      if (!form.mov_proyecto?.trim() || !form.mov_fecha_visita || !form.mov_quienes_van?.trim() || !form.mov_punto_recojo?.trim()) {
+        errors.movilidad = 'Para cambiar a Visita a proyecto debes completar Proyecto, Fecha, Quiénes van y Punto de recojo.'
       }
     }
 
@@ -1863,6 +1885,11 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
         const finalSegundaVoz = (segundaVozSelect === '__otro__' ? segundaVozOtro : (segundaVozSelect || form.segunda_voz))?.trim()
         if (!finalSegundaVoz) {
           errors.segunda_voz = 'Debe indicar la persona que realizó la segunda voz.'
+        }
+      }
+      if (estadoChangedToMatr) {
+        if (!form.venta_proyecto?.trim() || !form.venta_lote?.trim() || !(parseFloat(form.venta_costo_lote || 0) > 0) || form.venta_monto_inicial === '') {
+          errors.venta_cierre = 'Debes ingresar Proyecto, Lote, Costo del lote y Cuota inicial pagada.'
         }
       }
     }
@@ -1899,19 +1926,60 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
         // V065: sede vacia → null explicito para limpiar la sede del lead
         sede_id: form.sede_id || null,
         // V102 / V111: Campos específicos
-        fecha_proxima_gestion: (isSeg || isOpor) && form.fecha_proxima_gestion ? new Date(form.fecha_proxima_gestion).toISOString() : null,
-        accion_proxima_gestion: isOpor && form.accion_proxima_gestion ? form.accion_proxima_gestion.trim() : null,
+        fecha_proxima_gestion: (isSeg || isOpor) && form.fecha_proxima_gestion
+          ? new Date(form.fecha_proxima_gestion).toISOString()
+          : (estadoChangedToVisProy && form.mov_fecha_visita ? new Date(form.mov_fecha_visita).toISOString() : null),
+        accion_proxima_gestion: isOpor && form.accion_proxima_gestion
+          ? form.accion_proxima_gestion.trim()
+          : (estadoChangedToVisProy && form.mov_proyecto ? `Visita a proyecto ${form.mov_proyecto.trim()}` : null),
         motivo_perdida: isPerd ? (form.motivo_perdida || null) : null,
         motivo_perdida_otro: isPerd && form.motivo_perdida === 'Otro' ? (form.motivo_perdida_otro?.trim() || null) : null,
         tipo_cierre: isMatr ? (form.tipo_cierre || 'Cierre autónomo') : null,
         segunda_voz: isMatr && (form.tipo_cierre === 'Con segunda voz')
           ? ((segundaVozSelect === '__otro__' ? segundaVozOtro : (segundaVozSelect || form.segunda_voz))?.trim() || null)
           : null,
+        ...(isMatr && form.venta_proyecto?.trim() && form.venta_lote?.trim() && parseFloat(form.venta_costo_lote || 0) > 0 ? {
+          venta_proyecto: form.venta_proyecto.trim(),
+          venta_manzana: (form.venta_manzana || '').trim(),
+          venta_lote: form.venta_lote.trim(),
+          venta_costo_lote: parseFloat(form.venta_costo_lote),
+          venta_monto_inicial: form.venta_monto_inicial !== '' ? parseFloat(form.venta_monto_inicial) : 0,
+          venta_pct_inicial: form.venta_pct_inicial !== '' ? parseFloat(form.venta_pct_inicial) : 0,
+          venta_moneda: form.venta_moneda || 'PEN',
+        } : {}),
+      }
+      delete patchData.mov_proyecto
+      delete patchData.mov_fecha_visita
+      delete patchData.mov_quienes_van
+      delete patchData.mov_punto_recojo
+      delete patchData.mov_num_acompanantes
+      delete patchData.mov_tipo_unidad
+      if (!isMatr || !patchData.venta_lote) {
+        delete patchData.venta_proyecto
+        delete patchData.venta_manzana
+        delete patchData.venta_lote
+        delete patchData.venta_costo_lote
+        delete patchData.venta_monto_inicial
+        delete patchData.venta_pct_inicial
+        delete patchData.venta_moneda
       }
 
       // V041: tipo_documento ya se persiste — lo enviamos en el PATCH para
       // que el backend lo guarde junto con el codigo crudo en `dni`.
       await api.patch(`/api/leads/${lead.id}`, patchData)
+      if (estadoChangedToVisProy && form.mov_punto_recojo?.trim()) {
+        await api.post('/api/movilidad', {
+          lead_id: Number(lead.id),
+          proyecto: form.mov_proyecto.trim(),
+          fecha_visita: form.mov_fecha_visita.length === 16 ? `${form.mov_fecha_visita}:00` : form.mov_fecha_visita,
+          punto_recojo: form.mov_punto_recojo.trim(),
+          num_acompanantes: parseInt(form.mov_num_acompanantes || '1', 10),
+          quienes_van: form.mov_quienes_van.trim(),
+          cliente_nombre: `${form.nombres || ''} ${form.apellidos || ''}`.trim() || `Lead #${lead.id}`,
+          cliente_telefono: normalizedPhone || null,
+          tipo_unidad: form.mov_tipo_unidad || 'Automovil',
+        })
+      }
       onSave()
     } catch (err) {
       const det = err.response?.data?.detail
@@ -2187,6 +2255,12 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                   if (isEstadoMatricula(targetEst?.nombre) && !p.tipo_cierre) {
                     next.tipo_cierre = 'Cierre autónomo'
                   }
+                  if (isEstadoVisitaProyecto(targetEst?.nombre) && !p.mov_fecha_visita) {
+                    const d = new Date()
+                    d.setDate(d.getDate() + 1)
+                    d.setHours(10, 0, 0, 0)
+                    next.mov_fecha_visita = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+                  }
                   return next
                 })
                 if (fieldErrors.estado_id) setFieldErrors(p => ({ ...p, estado_id: undefined }))
@@ -2219,6 +2293,49 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
             )
           })()}
         </div>
+
+        {/* V139: Formulario condicional para Visita a proyecto -> Solicitud de Movilidad */}
+        {(() => {
+          const selectedEstadoObj = (estados || []).find(e => String(e.id) === String(form.estado_id))
+          if (!isEstadoVisitaProyecto(selectedEstadoObj?.nombre) || String(form.estado_id) === String(lead.estado_id || '')) return null
+          return (
+            <div className="mt-3 p-3.5 bg-amber-50/70 border border-amber-200 rounded-lg space-y-2.5 animate-in fade-in">
+              <div className="text-xs font-bold text-amber-950">
+                Solicitud de Movilidad (Aprobación Supervisora → Leidy) *
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-[11px] font-semibold">Destino / Proyecto *</Label>
+                  <Input value={form.mov_proyecto} onChange={e => setForm(p => ({ ...p, mov_proyecto: e.target.value }))} placeholder="Proyecto a visitar" className="mt-1 h-8 text-xs bg-white" />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-semibold">Fecha y hora de visita *</Label>
+                  <Input type="datetime-local" value={form.mov_fecha_visita} onChange={e => setForm(p => ({ ...p, mov_fecha_visita: e.target.value }))} className="mt-1 h-8 text-xs bg-white" />
+                </div>
+              </div>
+              <div>
+                <Label className="text-[11px] font-semibold">¿Quiénes van? *</Label>
+                <Input value={form.mov_quienes_van} onChange={e => setForm(p => ({ ...p, mov_quienes_van: e.target.value }))} placeholder="Ej: Asesor + Cliente + 1 acompañante" className="mt-1 h-8 text-xs bg-white" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="sm:col-span-2">
+                  <Label className="text-[11px] font-semibold">Punto de recojo *</Label>
+                  <Input value={form.mov_punto_recojo} onChange={e => setForm(p => ({ ...p, mov_punto_recojo: e.target.value }))} placeholder="Dirección o punto exacto" className="mt-1 h-8 text-xs bg-white" />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-semibold">Unidad</Label>
+                  <select value={form.mov_tipo_unidad} onChange={e => setForm(p => ({ ...p, mov_tipo_unidad: e.target.value }))} className="w-full mt-1 h-8 text-xs border rounded px-2 bg-white">
+                    <option value="Automovil">Automóvil</option>
+                    <option value="Camioneta SUV">Camioneta SUV</option>
+                    <option value="Van / Minivan">Van / Minivan</option>
+                    <option value="Movilidad propia">Movilidad propia</option>
+                  </select>
+                </div>
+              </div>
+              {fieldErrors.movilidad && <p className="text-xs text-red-600">{fieldErrors.movilidad}</p>}
+            </div>
+          )
+        })()}
 
         {/* V102: Formulario condicional para En seguimiento */}
         {(() => {
@@ -2471,6 +2588,90 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                   )}
                 </div>
               )}
+
+              {/* V139: Datos obligatorios de Venta cerrada (Inventario + Comisiones) */}
+              <div className="pt-2 border-t border-emerald-200 space-y-2">
+                <div className="text-[11px] font-bold text-emerald-950">
+                  Lote vendido y cálculo automático de comisión {String(form.estado_id) !== String(lead.estado_id || '') ? <span className="text-red-500">*</span> : '(opcional si no modifica)'}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2">
+                    <Label className="text-[11px]">Proyecto</Label>
+                    <Input value={form.venta_proyecto} onChange={e => setForm(p => ({ ...p, venta_proyecto: e.target.value }))} placeholder="Ej: Illary" className="mt-0.5 h-8 text-xs bg-white" />
+                  </div>
+                  <div>
+                    <Label className="text-[11px]">Moneda</Label>
+                    <select value={form.venta_moneda} onChange={e => setForm(p => ({ ...p, venta_moneda: e.target.value }))} className="w-full mt-0.5 h-8 text-xs border rounded px-2 bg-white">
+                      <option value="PEN">PEN (S/)</option>
+                      <option value="USD">USD (US$)</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <Label className="text-[11px]">Manzana</Label>
+                    <Input value={form.venta_manzana} onChange={e => setForm(p => ({ ...p, venta_manzana: e.target.value }))} placeholder="Mz." className="mt-0.5 h-8 text-xs bg-white" />
+                  </div>
+                  <div>
+                    <Label className="text-[11px]">Lote</Label>
+                    <Input value={form.venta_lote} onChange={e => setForm(p => ({ ...p, venta_lote: e.target.value }))} placeholder="Lt." className="mt-0.5 h-8 text-xs bg-white" />
+                  </div>
+                  <div>
+                    <Label className="text-[11px]">Costo Lote</Label>
+                    <Input
+                      type="number" step="0.01" min={1}
+                      value={form.venta_costo_lote}
+                      onChange={e => {
+                        const c = e.target.value
+                        setForm(p => ({
+                          ...p,
+                          venta_costo_lote: c,
+                          venta_pct_inicial: parseFloat(c || 0) > 0 && p.venta_monto_inicial !== '' ? ((parseFloat(p.venta_monto_inicial) / parseFloat(c)) * 100).toFixed(2) : p.venta_pct_inicial,
+                        }))
+                      }}
+                      placeholder="Ej: 45000"
+                      className="mt-0.5 h-8 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-[11px]">Cuota Inicial (Monto)</Label>
+                    <Input
+                      type="number" step="0.01" min={0}
+                      value={form.venta_monto_inicial}
+                      onChange={e => {
+                        const m = e.target.value
+                        setForm(p => ({
+                          ...p,
+                          venta_monto_inicial: m,
+                          venta_pct_inicial: parseFloat(p.venta_costo_lote || 0) > 0 && m !== '' ? ((parseFloat(m) / parseFloat(p.venta_costo_lote)) * 100).toFixed(2) : p.venta_pct_inicial,
+                        }))
+                      }}
+                      placeholder="Ej: 10000"
+                      className="mt-0.5 h-8 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px]">% Inicial</Label>
+                    <Input
+                      type="number" step="0.01" min={0} max={100}
+                      value={form.venta_pct_inicial}
+                      onChange={e => {
+                        const pv = e.target.value
+                        setForm(p => ({
+                          ...p,
+                          venta_pct_inicial: pv,
+                          venta_monto_inicial: parseFloat(p.venta_costo_lote || 0) > 0 && pv !== '' ? ((parseFloat(p.venta_costo_lote) * parseFloat(pv)) / 100).toFixed(2) : p.venta_monto_inicial,
+                        }))
+                      }}
+                      placeholder="Ej: 20"
+                      className="mt-0.5 h-8 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+                {fieldErrors.venta_cierre && <p className="text-xs text-red-600">{fieldErrors.venta_cierre}</p>}
+              </div>
             </div>
           )
         })()}
