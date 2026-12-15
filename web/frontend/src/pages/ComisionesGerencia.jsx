@@ -35,7 +35,7 @@ export default function ComisionesGerencia() {
   // Modal cargar venta histórica/manual (ej. ventas de noviembre)
   const [ventaModal, setVentaModal] = useState(false)
   const [ventaForm, setVentaForm] = useState({
-    asesor: '', proyecto: '', manzana: '', lote: '', costo_lote: '',
+    asesor: '', cliente: '', proyecto: '', manzana: '', lote: '', costo_lote: '',
     monto_inicial: '', pct_inicial: '', moneda: 'PEN', tipo_cierre: 'Cierre autónomo',
     fecha_venta: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`,
   })
@@ -499,6 +499,10 @@ export default function ComisionesGerencia() {
                 <label className="text-xs font-semibold">Fecha Venta *</label>
                 <Input required type="date" value={ventaForm.fecha_venta} onChange={e => setVentaForm(p => ({ ...p, fecha_venta: e.target.value }))} className="mt-1 h-9" />
               </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Cliente</label>
+              <Input placeholder="Nombre completo del cliente (opcional)" value={ventaForm.cliente} onChange={e => setVentaForm(p => ({ ...p, cliente: e.target.value }))} className="mt-1 h-9" />
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div className="col-span-2">

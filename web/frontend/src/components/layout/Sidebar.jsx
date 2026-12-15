@@ -1,5 +1,5 @@
-import { memo, useState, useEffect } from 'react'
-import { NavLink } from 'react-router-dom'
+import { memo, useState, useEffect, useRef, useMemo } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import {
   Home, Users2, UserPlus, Upload,
   BarChart2, Phone, CalendarDays, Building2,
@@ -7,13 +7,14 @@ import {
   Shuffle, FileText, FileSpreadsheet, MessageCircle, Archive, Plug, Target, LayoutGrid, Activity,
   RotateCcw, LayoutDashboard, Megaphone, Trash2, Sparkles, ShieldCheck, Compass,
   Car, Scale, Calculator, DollarSign, Award, FolderOpen, BookOpen, Map,
+  ChevronDown, Briefcase,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import useAuthStore from '@/store/authStore'
 import useBrandStore from '@/store/brandStore'
 import api from '@/lib/api'
 import { safeLocal } from '@/lib/safeStorage'
-import { SIDEBAR_MENU_ITEMS, isMenuItemVisible } from '@/lib/menuCatalog'
+import { SIDEBAR_MENU_ITEMS, isMenuItemVisible, groupMenuItemsByCategory } from '@/lib/menuCatalog'
 
 const MENU_ICONS = {
   inicio: Home,
@@ -49,6 +50,14 @@ const MENU_ICONS = {
   integraciones: Plug,
 }
 
+const CATEGORY_ICONS = {
+  comercial: Briefcase,
+  finanzas_legal: Scale,
+  equipo: ShieldCheck,
+  cartera: Shuffle,
+  marketing_sistema: BarChart2,
+}
+
 const ALL_MENU_ITEMS = SIDEBAR_MENU_ITEMS.map((item) => ({
   ...item,
   icon: MENU_ICONS[item.key],
@@ -77,22 +86,17 @@ function SideTooltip({ text, children }) {
   )
 }
 
-function MenuItem({ icon: Icon, label, path, badge, collapsed }) {
+function MenuItem({ icon: Icon, label, path, badge, collapsed, compact = false, onNavigate }) {
   const link = (
     <NavLink
       to={path}
+      onClick={onNavigate}
       className={({ isActive }) =>
         cn(
-          // V070.55 — Indicador visual del item activo:
-          //   - Barra lateral izquierda de 3px en color brand (estilo
-          //     patrón premium/patrón estándar) — visible siempre, no solo en hover.
-          //   - Mantiene el bg-brand + sombra cuando expandido.
-          //   - Cuando colapsado, la barra lateral es la pista visual
-          //     principal (el bg-brand sería opcional, pero lo dejamos para
-          //     legibilidad redoble).
-          'relative flex items-center rounded-lg text-sm font-medium transition-all duration-150 w-full',
+          'relative flex items-center rounded-lg font-medium transition-all duration-150 w-full',
+          compact ? 'text-[13px]' : 'text-sm',
           'outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30 focus-visible:ring-offset-0',
-          collapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2',
+          collapsed ? 'justify-center p-2.5' : compact ? 'gap-2.5 px-2.5 py-1.5' : 'gap-3 px-3 py-2',
           isActive
             ? 'bg-[var(--brand-primary)] text-white shadow-[0_2px_8px_rgba(var(--brand-primary-rgb),0.35)] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-white/90'
             : 'text-slate-400 hover:bg-white/7 hover:text-slate-100'
@@ -134,6 +138,7 @@ function MenuItem({ icon: Icon, label, path, badge, collapsed }) {
 function Sidebar() {
   const { user } = useAuthStore()
   const brand = useBrandStore((s) => s.brand)
+  const { pathname } = useLocation()
   const [sinAsignar, setSinAsignar] = useState(0)
   const [chatBadge, setChatBadge] = useState(0)
 
@@ -181,8 +186,100 @@ function Sidebar() {
     }
   }, [role])
 
-  const visibleItems = ALL_MENU_ITEMS.filter((item) =>
-    isMenuItemVisible(item, user, { jefaturaAcceso })
+  const visibleItems = useMemo(
+    () => ALL_MENU_ITEMS.filter((item) => isMenuItemVisible(item, user, { jefaturaAcceso })),
+    [user, jefaturaAcceso]
+  )
+
+  const groupedCategories = useMemo(
+    () => groupMenuItemsByCategory(visibleItems),
+    [visibleItems]
+  )
+
+  const isRouteActive = (path) => pathname === path || pathname.startsWith(`${path}/`)
+
+  // Categorías abiertas en modo expandido (persistidas + auto-apertura de la categoría activa)
+  const [openCategories, setOpenCategories] = useState(() => {
+    try {
+      const saved = safeLocal.getItem('sidebar_open_categories')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) return parsed
+      }
+    } catch { /* ignore */ }
+    return ['comercial']
+  })
+
+  useEffect(() => {
+    const activeCat = groupedCategories.find(
+      (cat) => cat.collapsible && cat.items.some((it) => isRouteActive(it.path))
+    )
+    if (!activeCat) return
+    setOpenCategories((prev) => {
+      if (prev.includes(activeCat.id)) return prev
+      const next = [...prev, activeCat.id]
+      safeLocal.setItem('sidebar_open_categories', JSON.stringify(next))
+      return next
+    })
+  }, [pathname, groupedCategories])
+
+  const toggleCategory = (catId) => {
+    setOpenCategories((prev) => {
+      const next = prev.includes(catId)
+        ? prev.filter((id) => id !== catId)
+        : [...prev, catId]
+      safeLocal.setItem('sidebar_open_categories', JSON.stringify(next))
+      return next
+    })
+  }
+
+  // Popover flotante para categorías cuando el sidebar está colapsado
+  const [popoverCat, setPopoverCat] = useState(null) // { id, top }
+  const closePopoverTimer = useRef(null)
+
+  const cancelClosePopover = () => {
+    if (closePopoverTimer.current) {
+      clearTimeout(closePopoverTimer.current)
+      closePopoverTimer.current = null
+    }
+  }
+
+  const scheduleClosePopover = () => {
+    cancelClosePopover()
+    closePopoverTimer.current = setTimeout(() => {
+      setPopoverCat(null)
+    }, 160)
+  }
+
+  const openCatPopover = (catId, el) => {
+    cancelClosePopover()
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const maxTop = typeof window !== 'undefined' ? Math.max(8, window.innerHeight - 320) : rect.top
+    setPopoverCat({ id: catId, top: Math.min(rect.top, maxTop) })
+  }
+
+  const toggleCatPopover = (catId, el) => {
+    cancelClosePopover()
+    setPopoverCat((prev) => {
+      if (prev?.id === catId) return null
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      const maxTop = typeof window !== 'undefined' ? Math.max(8, window.innerHeight - 320) : rect.top
+      return { id: catId, top: Math.min(rect.top, maxTop) }
+    })
+  }
+
+  useEffect(() => {
+    setPopoverCat(null)
+  }, [pathname, collapsed])
+
+  useEffect(() => () => cancelClosePopover(), [])
+
+  const getItemBadge = (item) => (
+    item.path === '/asignacion' ? sinAsignar
+      : item.path === '/chat' ? chatBadge
+        : 0
   )
 
   // V070.79 — UX fix: badge de "sin asignar" responsive (solo para admin).
@@ -298,41 +395,159 @@ function Sidebar() {
         </button>
       </div>
 
-      {/* Navegación — agrupada por propósito con separador visual */}
+      {/* Navegación híbrida: accesos directos arriba + categorías colapsables */}
       <nav
         className={cn(
           'flex-1 overflow-y-auto overflow-x-hidden [&::-webkit-scrollbar]:hidden',
-          collapsed ? 'p-2 space-y-1' : 'p-3 space-y-0.5'
+          collapsed ? 'p-2 space-y-1' : 'p-3 space-y-1'
         )}
         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
       >
-        {visibleItems.map((item, idx) => {
-          const prev = visibleItems[idx - 1]
-          const needsDivider = prev && prev.group !== item.group
+        {groupedCategories.map((cat, catIdx) => {
+          const isCollapsible = cat.collapsible
+          const hasPrev = catIdx > 0
+
+          if (!isCollapsible) {
+            return (
+              <div key={cat.id} className="space-y-0.5">
+                {cat.items.map((item) => (
+                  <MenuItem
+                    key={item.path}
+                    {...item}
+                    badge={getItemBadge(item)}
+                    collapsed={collapsed}
+                  />
+                ))}
+              </div>
+            )
+          }
+
+          const CatIcon = CATEGORY_ICONS[cat.id] || FolderOpen
+          const catBadge = cat.items.reduce((acc, it) => acc + getItemBadge(it), 0)
+          const hasActiveChild = cat.items.some((it) => isRouteActive(it.path))
+          const isOpen = openCategories.includes(cat.id)
+          const showTopDivider = hasPrev && groupedCategories[catIdx - 1]?.collapsible === false
+
+          if (collapsed) {
+            const isPopoverOpen = popoverCat?.id === cat.id
+            return (
+              <div
+                key={cat.id}
+                onMouseEnter={(e) => openCatPopover(cat.id, e.currentTarget)}
+                onMouseLeave={scheduleClosePopover}
+              >
+                {showTopDivider && <div className="my-2 mx-auto h-px w-6 bg-white/10" />}
+                <button
+                  type="button"
+                  onClick={(e) => toggleCatPopover(cat.id, e.currentTarget)}
+                  aria-label={cat.label}
+                  aria-expanded={isPopoverOpen}
+                  className={cn(
+                    'relative flex items-center justify-center p-2.5 rounded-lg transition-all duration-150 w-full cursor-pointer',
+                    'outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30',
+                    hasActiveChild
+                      ? 'bg-[var(--brand-primary)]/20 text-white before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-[var(--brand-primary)]'
+                      : isPopoverOpen
+                        ? 'bg-white/10 text-white'
+                        : 'text-slate-400 hover:bg-white/7 hover:text-slate-100'
+                  )}
+                >
+                  <CatIcon size={17} className="shrink-0" />
+                  {catBadge > 0 && (
+                    <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-[var(--brand-sidebar-bg,#0f172a)]" />
+                  )}
+                </button>
+              </div>
+            )
+          }
+
           return (
-            <div key={item.path}>
-              {needsDivider && (
-                collapsed ? (
-                  <div className="my-2 mx-auto h-px w-6 bg-white/10" />
-                ) : (
-                  <div className="mt-2 mb-0.5 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                    Gestión
-                  </div>
-                )
+            <div key={cat.id}>
+              {showTopDivider && <div className="my-2 mx-1 h-px bg-white/10" />}
+              <button
+                type="button"
+                onClick={() => toggleCategory(cat.id)}
+                aria-expanded={isOpen}
+                className={cn(
+                  'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer',
+                  'outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30',
+                  hasActiveChild && !isOpen
+                    ? 'bg-[var(--brand-primary)]/20 text-white'
+                    : isOpen
+                      ? 'text-slate-200 bg-white/[0.04]'
+                      : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                )}
+              >
+                <CatIcon
+                  size={15}
+                  className={cn('shrink-0', hasActiveChild ? 'text-[var(--brand-primary)]' : 'text-slate-400')}
+                />
+                <span className="flex-1 text-left truncate">{cat.label}</span>
+                {!isOpen && catBadge > 0 && (
+                  <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-tight">
+                    {catBadge > 99 ? '99+' : catBadge}
+                  </span>
+                )}
+                {!isOpen && hasActiveChild && catBadge === 0 && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand-primary)] shrink-0" />
+                )}
+                <ChevronDown
+                  size={14}
+                  className={cn(
+                    'shrink-0 text-slate-500 transition-transform duration-150',
+                    !isOpen && '-rotate-90'
+                  )}
+                />
+              </button>
+
+              {isOpen && (
+                <div className="mt-0.5 ml-3 pl-2 border-l border-white/10 space-y-0.5">
+                  {cat.items.map((item) => (
+                    <MenuItem
+                      key={item.path}
+                      {...item}
+                      badge={getItemBadge(item)}
+                      collapsed={false}
+                      compact
+                    />
+                  ))}
+                </div>
               )}
-              <MenuItem
-                {...item}
-                badge={
-                  item.path === '/asignacion' ? sinAsignar
-                    : item.path === '/chat' ? chatBadge
-                      : 0
-                }
-                collapsed={collapsed}
-              />
             </div>
           )
         })}
       </nav>
+
+      {/* Popover flotante de categoría en modo sidebar colapsado */}
+      {collapsed && popoverCat && (() => {
+        const activePopoverCat = groupedCategories.find((c) => c.id === popoverCat.id)
+        if (!activePopoverCat) return null
+        return (
+          <div
+            role="menu"
+            onMouseEnter={cancelClosePopover}
+            onMouseLeave={scheduleClosePopover}
+            style={{ top: `${popoverCat.top}px`, backgroundColor: brand.sidebar_bg }}
+            className="fixed left-16 ml-2 w-60 rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.45)] border border-white/10 p-2 z-[9999]"
+          >
+            <div className="px-2.5 py-1.5 mb-1 border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              {activePopoverCat.label}
+            </div>
+            <div className="space-y-0.5 max-h-72 overflow-y-auto">
+              {activePopoverCat.items.map((item) => (
+                <MenuItem
+                  key={item.path}
+                  {...item}
+                  badge={getItemBadge(item)}
+                  collapsed={false}
+                  compact
+                  onNavigate={() => setPopoverCat(null)}
+                />
+              ))}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* V070.57 — Sin footer.
           El sidebar de CRMs profesionales/patrón premium se dedica 100% a

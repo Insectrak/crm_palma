@@ -4,6 +4,7 @@ import {
   getMenuPermKey,
   isMenuItemVisible,
   getFirstAccessibleMenuPath,
+  groupMenuItemsByCategory,
 } from '@/lib/menuCatalog'
 
 const getItem = (key) => SIDEBAR_MENU_ITEMS.find((i) => i.key === key)
@@ -21,7 +22,8 @@ describe('menuCatalog', () => {
     }
     expect(isMenuItemVisible(getItem('inicio'), supervisor)).toBe(true)
     expect(isMenuItemVisible(getItem('leads'), supervisor)).toBe(true)
-    expect(isMenuItemVisible(getItem('dashboards'), supervisor)).toBe(true)
+    expect(isMenuItemVisible(getItem('dashboards'), supervisor)).toBe(false)
+    expect(isMenuItemVisible(getItem('rendimiento_ads'), supervisor)).toBe(false)
     expect(isMenuItemVisible(getItem('estrategias_externas'), supervisor)).toBe(true)
     expect(isMenuItemVisible(getItem('gestion_lotes'), supervisor)).toBe(false)
     expect(isMenuItemVisible(getItem('rotacion'), supervisor)).toBe(false)
@@ -38,7 +40,8 @@ describe('menuCatalog', () => {
         [getMenuPermKey('inicio')]: false,
       },
     }
-    expect(isMenuItemVisible(getItem('dashboards'), supervisor)).toBe(true)
+    expect(isMenuItemVisible(getItem('dashboards'), supervisor)).toBe(false)
+    expect(isMenuItemVisible(getItem('rendimiento_ads'), supervisor)).toBe(false)
     expect(isMenuItemVisible(getItem('estrategias_externas'), supervisor)).toBe(false)
     expect(isMenuItemVisible(getItem('inicio'), supervisor)).toBe(false)
     expect(getFirstAccessibleMenuPath(supervisor)).toBe('/leads')
@@ -64,5 +67,28 @@ describe('menuCatalog', () => {
     }
     expect(isMenuItemVisible(getItem('leads'), adminUser)).toBe(true)
     expect(isMenuItemVisible(getItem('gestion_lotes'), adminUser)).toBe(true)
+    expect(isMenuItemVisible(getItem('dashboards'), adminUser)).toBe(false)
+    expect(isMenuItemVisible(getItem('rendimiento_ads'), adminUser)).toBe(false)
+  })
+
+  it('agrupa ítems visibles por categoría sin categorías vacías', () => {
+    const adminVisible = SIDEBAR_MENU_ITEMS.filter((it) =>
+      isMenuItemVisible(it, { role: 'admin', permissions: { _all: true } })
+    )
+    const groups = groupMenuItemsByCategory(adminVisible)
+    expect(groups.map((g) => g.id)).toEqual([
+      'direct',
+      'comercial',
+      'finanzas_legal',
+      'equipo',
+      'cartera',
+      'marketing_sistema',
+    ])
+    expect(groups.find((g) => g.id === 'direct').items.map((i) => i.key)).toEqual([
+      'inicio',
+      'leads',
+      'agenda',
+      'chat',
+    ])
   })
 })

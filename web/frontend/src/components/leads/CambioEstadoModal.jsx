@@ -244,7 +244,7 @@ export default function CambioEstadoModal({
     if (!open || (!isVisitaProyecto && !isMatricula)) return
     api.get('/api/proyectos').then(r => {
       if (Array.isArray(r.data)) setProyectosList(r.data)
-    }).catch(() => {})
+    }).catch(() => { })
   }, [open, isVisitaProyecto, isMatricula])
 
   useEffect(() => {
@@ -273,7 +273,7 @@ export default function CambioEstadoModal({
           pct_inicial: Number.isNaN(pct) ? 0 : pct,
           tipo_cierre: tipoCierre || 'Cierre autónomo',
         },
-      }).then(r => setComisionPreview(r.data || null)).catch(() => {})
+      }).then(r => setComisionPreview(r.data || null)).catch(() => { })
     }, 250)
     return () => clearTimeout(timer)
   }, [open, isMatricula, ventaProyecto, ventaCostoLote, ventaPctInicial, tipoCierre])
@@ -681,92 +681,90 @@ export default function CambioEstadoModal({
                   Tipo de cierre <span className="text-red-500">*</span>
                 </Label>
                 <div className="grid grid-cols-2 gap-2 mt-1.5">
-                      <label
-                        className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
-                          tipoCierre === 'Cierre autónomo'
-                            ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-sm'
-                            : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="tipo_cierre"
-                          value="Cierre autónomo"
-                          checked={tipoCierre === 'Cierre autónomo'}
-                          onChange={() => setTipoCierre('Cierre autónomo')}
-                          className="text-emerald-600 focus:ring-emerald-500"
-                        />
-                        <span>Cierre autónomo</span>
-                      </label>
+                  <label
+                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${tipoCierre === 'Cierre autónomo'
+                        ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-sm'
+                        : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                      }`}
+                  >
+                    <input
+                      type="radio"
+                      name="tipo_cierre"
+                      value="Cierre autónomo"
+                      checked={tipoCierre === 'Cierre autónomo'}
+                      onChange={() => setTipoCierre('Cierre autónomo')}
+                      className="text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Cierre autónomo</span>
+                  </label>
 
-                      <label
-                        className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
-                          tipoCierre === 'Con segunda voz'
-                            ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-sm'
-                            : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="tipo_cierre"
-                          value="Con segunda voz"
-                          checked={tipoCierre === 'Con segunda voz'}
-                          onChange={() => setTipoCierre('Con segunda voz')}
-                          className="text-emerald-600 focus:ring-emerald-500"
-                        />
-                        <span>Con segunda voz</span>
-                      </label>
-                    </div>
-                  </div>
+                  <label
+                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${tipoCierre === 'Con segunda voz'
+                        ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-sm'
+                        : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                      }`}
+                  >
+                    <input
+                      type="radio"
+                      name="tipo_cierre"
+                      value="Con segunda voz"
+                      checked={tipoCierre === 'Con segunda voz'}
+                      onChange={() => setTipoCierre('Con segunda voz')}
+                      className="text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Con segunda voz</span>
+                  </label>
+                </div>
+              </div>
 
-                  {tipoCierre === 'Con segunda voz' && (
-                    <div className="pt-2 animate-in fade-in">
-                      <Label className="text-xs font-semibold text-gray-700">
-                        Persona que realizó la segunda voz <span className="text-red-500">*</span>
-                      </Label>
-                      {users.length > 0 ? (
-                        <div className="space-y-1.5 mt-1">
-                          <select
-                            value={segundaVoz}
-                            onChange={(e) => {
-                              setSegundaVoz(e.target.value)
-                              if (e.target.value !== '__otro__') setSegundaVozOtro('')
-                            }}
-                            required
-                            className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                          >
-                            <option value="">— Seleccionar usuario / asesor —</option>
-                            {users.map((u) => {
-                              const nombre = u.nombre_completo || `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username
-                              return (
-                                <option key={u.id || nombre} value={nombre}>
-                                  {nombre} {u.role ? `(${u.role})` : ''}
-                                </option>
-                              )
-                            })}
-                            <option value="__otro__">Otro (escribir nombre)…</option>
-                          </select>
-                          {segundaVoz === '__otro__' && (
-                            <Input
-                              placeholder="Nombre de la persona que realizó la segunda voz"
-                              value={segundaVozOtro}
-                              onChange={(e) => setSegundaVozOtro(e.target.value)}
-                              className="mt-1 bg-white"
-                              autoFocus
-                            />
-                          )}
-                        </div>
-                      ) : (
+              {tipoCierre === 'Con segunda voz' && (
+                <div className="pt-2 animate-in fade-in">
+                  <Label className="text-xs font-semibold text-gray-700">
+                    Persona que realizó la segunda voz <span className="text-red-500">*</span>
+                  </Label>
+                  {users.length > 0 ? (
+                    <div className="space-y-1.5 mt-1">
+                      <select
+                        value={segundaVoz}
+                        onChange={(e) => {
+                          setSegundaVoz(e.target.value)
+                          if (e.target.value !== '__otro__') setSegundaVozOtro('')
+                        }}
+                        required
+                        className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      >
+                        <option value="">— Seleccionar usuario / asesor —</option>
+                        {users.map((u) => {
+                          const nombre = u.nombre_completo || `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username
+                          return (
+                            <option key={u.id || nombre} value={nombre}>
+                              {nombre} {u.role ? `(${u.role})` : ''}
+                            </option>
+                          )
+                        })}
+                        <option value="__otro__">Otro (escribir nombre)…</option>
+                      </select>
+                      {segundaVoz === '__otro__' && (
                         <Input
                           placeholder="Nombre de la persona que realizó la segunda voz"
-                          value={segundaVoz}
-                          onChange={(e) => setSegundaVoz(e.target.value)}
-                          required
+                          value={segundaVozOtro}
+                          onChange={(e) => setSegundaVozOtro(e.target.value)}
                           className="mt-1 bg-white"
+                          autoFocus
                         />
                       )}
                     </div>
+                  ) : (
+                    <Input
+                      placeholder="Nombre de la persona que realizó la segunda voz"
+                      value={segundaVoz}
+                      onChange={(e) => setSegundaVoz(e.target.value)}
+                      required
+                      className="mt-1 bg-white"
+                    />
                   )}
+                </div>
+              )}
 
               {/* Datos obligatorios de Venta Cerrada -> Inventario & Comisiones */}
               <div className="pt-2 border-t border-emerald-200 space-y-2.5">

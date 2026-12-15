@@ -10,41 +10,68 @@
  * Admin legacy (`role === 'admin'`) y roles con `_all === true` mantienen acceso total.
  */
 
-export const SIDEBAR_MENU_ITEMS = [
-  // ── Operación diaria ─────────────────────────────────────────
-  { key: 'inicio', label: 'Inicio', path: '/dashboard', group: 'daily', permissionKey: null, roles: null },
-  { key: 'leads', label: 'Leads', path: '/leads', group: 'daily', permissionKey: 'leads.view', roles: null },
-  { key: 'agenda', label: 'Agenda', path: '/agenda', group: 'daily', permissionKey: 'agenda.view', roles: null },
-  { key: 'movilidad', label: 'Control Movilidad', path: '/movilidad', group: 'daily', permissionKey: 'agenda.view', roles: null },
-  { key: 'inventario_lotes', label: 'Inventario & Cotizador', path: '/inventario-lotes', group: 'daily', permissionKey: 'leads.view', roles: null },
-  { key: 'recursos', label: 'Recursos', path: '/recursos', group: 'daily', permissionKey: null, roles: null },
-  { key: 'chat', label: 'Chat', path: '/chat', group: 'daily', permissionKey: 'chat.view', roles: null },
-  { key: 'llamadas', label: 'Llamadas', path: '/llamadas', group: 'daily', permissionKey: 'llamadas.view', roles: null },
-  { key: 'carga_masiva', label: 'Carga Masiva', path: '/carga-masiva', group: 'daily', permissionKey: 'carga_masiva.use', roles: null },
-  // ── Gestión ──────────────────────────────────────────────────
-  { key: 'supervision_control', label: 'Supervisión y Control', path: '/supervision-control', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
-  { key: 'gestion_lotes', label: 'Gestión de Lotes', path: '/gestion-lotes', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
-  { key: 'bandeja_legal', label: 'Bandeja Legal', path: '/bandeja-legal', group: 'mgmt', permissionKey: 'legal.review', roles: ['admin', 'supervisor'] },
-  { key: 'estrategias_roi', label: 'ROI y Estrategias', path: '/estrategias-roi', group: 'mgmt', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'] },
-  { key: 'evaluacion_crm', label: 'Gestión de Asesores CRM', path: '/evaluacion-crm', group: 'mgmt', permissionKey: 'leads.view', roles: null },
-  { key: 'comisiones', label: 'Comisiones', path: '/comisiones', group: 'mgmt', permissionKey: 'gerencia.comisiones', roles: ['admin'], adminOnly: true },
-  { key: 'libro_reclamaciones', label: 'Libro Reclamaciones', path: '/libro-reclamaciones', group: 'mgmt', permissionKey: 'config.manage', roles: ['admin', 'supervisor'] },
-  { key: 'dashboard_jefatura', label: 'Panel Jefatura', path: '/dashboard-jefatura', group: 'mgmt', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'], requiresJefaturaFlag: true },
-  { key: 'bolsa_tmk', label: 'Bolsa TMK', path: '/reciclaje-tmk', group: 'mgmt', permissionKey: 'leads.manage', roles: ['admin', 'supervisor'] },
-  { key: 'historicos', label: 'Histórico', path: '/historicos', group: 'mgmt', permissionKey: 'historicos.view', roles: ['admin'] },
-  { key: 'papelera_leads', label: 'Papelera Leads', path: '/leads-inactivos', group: 'mgmt', permissionKey: 'leads.delete', roles: ['admin'] },
-  { key: 'asignacion', label: 'Asignación', path: '/asignacion', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
-  { key: 'formularios', label: 'Formularios', path: '/formularios', group: 'mgmt', permissionKey: 'formularios.manage', roles: ['admin', 'supervisor'] },
-  { key: 'reportes', label: 'Reportes', path: '/reportes', group: 'mgmt', permissionKey: 'reportes.view', roles: null },
-  { key: 'reportes_especiales', label: 'Reportería Especial', path: '/reportes-especiales', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
-  { key: 'dashboards', label: 'Dashboards', path: '/dashboards', group: 'mgmt', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'] },
-  { key: 'metas', label: 'Metas', path: '/metas', group: 'mgmt', permissionKey: 'metas.view', roles: ['admin', 'supervisor'] },
-  { key: 'leads_campanas', label: 'Leads Campañas', path: '/leads-campanas', group: 'mgmt', permissionKey: null, roles: ['admin'], adminOnly: true },
-  { key: 'estrategias_externas', label: 'Estrategias externas', path: '/estrategias-externas', group: 'mgmt', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'] },
-  { key: 'rotacion', label: 'Reparto leads', path: '/rotacion', group: 'mgmt', permissionKey: 'rotacion.manage', roles: ['admin'] },
-  { key: 'rendimiento_ads', label: 'Rendimiento de Ads', path: '/rendimiento-ads', group: 'mgmt', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'] },
-  { key: 'integraciones', label: 'Integraciones', path: '/integraciones', group: 'mgmt', permissionKey: 'integraciones.manage', roles: ['admin'] },
+export const SIDEBAR_CATEGORIES = [
+  { id: 'direct', label: 'Accesos Directos', collapsible: false },
+  { id: 'comercial', label: 'Operación Comercial', collapsible: true },
+  { id: 'finanzas_legal', label: 'Lotes, Legal y Finanzas', collapsible: true },
+  { id: 'equipo', label: 'Supervisión y Equipo', collapsible: true },
+  { id: 'cartera', label: 'Distribución y Cartera', collapsible: true },
+  { id: 'marketing_sistema', label: 'Marketing, Reportes y Sistema', collapsible: true },
 ]
+
+export const SIDEBAR_MENU_ITEMS = [
+  // ── Accesos directos (uso diario frecuente) ──────────────────
+  { key: 'inicio', label: 'Inicio', path: '/dashboard', group: 'daily', category: 'direct', permissionKey: null, roles: null },
+  { key: 'leads', label: 'Leads', path: '/leads', group: 'daily', category: 'direct', permissionKey: 'leads.view', roles: null },
+  { key: 'agenda', label: 'Agenda', path: '/agenda', group: 'daily', category: 'direct', permissionKey: 'agenda.view', roles: null },
+  { key: 'chat', label: 'Chat', path: '/chat', group: 'daily', category: 'direct', permissionKey: 'chat.view', roles: null },
+
+  // ── Operación Comercial ──────────────────────────────────────
+  { key: 'movilidad', label: 'Control Movilidad', path: '/movilidad', group: 'daily', category: 'comercial', permissionKey: 'agenda.view', roles: null },
+  { key: 'inventario_lotes', label: 'Inventario & Cotizador', path: '/inventario-lotes', group: 'daily', category: 'comercial', permissionKey: 'leads.view', roles: null },
+  { key: 'llamadas', label: 'Llamadas', path: '/llamadas', group: 'daily', category: 'comercial', permissionKey: 'llamadas.view', roles: null },
+  { key: 'recursos', label: 'Recursos', path: '/recursos', group: 'daily', category: 'comercial', permissionKey: null, roles: null },
+
+  // ── Lotes, Legal y Finanzas ──────────────────────────────────
+  { key: 'gestion_lotes', label: 'Gestión de Lotes', path: '/gestion-lotes', group: 'mgmt', category: 'finanzas_legal', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'bandeja_legal', label: 'Bandeja Legal', path: '/bandeja-legal', group: 'mgmt', category: 'finanzas_legal', permissionKey: 'legal.review', roles: ['admin', 'supervisor'] },
+  { key: 'comisiones', label: 'Comisiones', path: '/comisiones', group: 'mgmt', category: 'finanzas_legal', permissionKey: 'gerencia.comisiones', roles: ['admin'], adminOnly: true },
+  { key: 'libro_reclamaciones', label: 'Libro Reclamaciones', path: '/libro-reclamaciones', group: 'mgmt', category: 'finanzas_legal', permissionKey: 'config.manage', roles: ['admin', 'supervisor'] },
+
+  // ── Supervisión y Equipo ─────────────────────────────────────
+  { key: 'supervision_control', label: 'Supervisión y Control', path: '/supervision-control', group: 'mgmt', category: 'equipo', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'dashboard_jefatura', label: 'Panel Jefatura', path: '/dashboard-jefatura', group: 'mgmt', category: 'equipo', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'], requiresJefaturaFlag: true },
+  { key: 'evaluacion_crm', label: 'Gestión de Asesores CRM', path: '/evaluacion-crm', group: 'mgmt', category: 'equipo', permissionKey: 'leads.view', roles: null },
+  { key: 'metas', label: 'Metas', path: '/metas', group: 'mgmt', category: 'equipo', permissionKey: 'metas.view', roles: ['admin', 'supervisor'] },
+
+  // ── Distribución y Cartera ───────────────────────────────────
+  { key: 'asignacion', label: 'Asignación', path: '/asignacion', group: 'mgmt', category: 'cartera', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'rotacion', label: 'Reparto leads', path: '/rotacion', group: 'mgmt', category: 'cartera', permissionKey: 'rotacion.manage', roles: ['admin'] },
+  { key: 'bolsa_tmk', label: 'Bolsa TMK', path: '/reciclaje-tmk', group: 'mgmt', category: 'cartera', permissionKey: 'leads.manage', roles: ['admin', 'supervisor'] },
+  { key: 'carga_masiva', label: 'Carga Masiva', path: '/carga-masiva', group: 'daily', category: 'cartera', permissionKey: 'carga_masiva.use', roles: null },
+  { key: 'papelera_leads', label: 'Papelera Leads', path: '/leads-inactivos', group: 'mgmt', category: 'cartera', permissionKey: 'leads.delete', roles: ['admin'] },
+  { key: 'historicos', label: 'Histórico', path: '/historicos', group: 'mgmt', category: 'cartera', permissionKey: 'historicos.view', roles: ['admin'] },
+
+  // ── Marketing, Reportes y Sistema ────────────────────────────
+  { key: 'reportes', label: 'Reportes', path: '/reportes', group: 'mgmt', category: 'marketing_sistema', permissionKey: 'reportes.view', roles: null },
+  { key: 'reportes_especiales', label: 'Reportería Especial', path: '/reportes-especiales', group: 'mgmt', category: 'marketing_sistema', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'estrategias_roi', label: 'ROI y Estrategias', path: '/estrategias-roi', group: 'mgmt', category: 'marketing_sistema', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'] },
+  { key: 'estrategias_externas', label: 'Estrategias externas', path: '/estrategias-externas', group: 'mgmt', category: 'marketing_sistema', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'] },
+  { key: 'leads_campanas', label: 'Leads Campañas', path: '/leads-campanas', group: 'mgmt', category: 'marketing_sistema', permissionKey: null, roles: ['admin'], adminOnly: true },
+  { key: 'formularios', label: 'Formularios', path: '/formularios', group: 'mgmt', category: 'marketing_sistema', permissionKey: 'formularios.manage', roles: ['admin', 'supervisor'] },
+  { key: 'integraciones', label: 'Integraciones', path: '/integraciones', group: 'mgmt', category: 'marketing_sistema', permissionKey: 'integraciones.manage', roles: ['admin'] },
+
+  // ── Ocultos del menú ─────────────────────────────────────────
+  { key: 'dashboards', label: 'Dashboards', path: '/dashboards', group: 'mgmt', category: 'marketing_sistema', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'], hidden: true },
+  { key: 'rendimiento_ads', label: 'Rendimiento de Ads', path: '/rendimiento-ads', group: 'mgmt', category: 'marketing_sistema', permissionKey: 'dashboards.view', roles: ['admin', 'supervisor'], hidden: true },
+]
+
+export function groupMenuItemsByCategory(items = []) {
+  return SIDEBAR_CATEGORIES.map((cat) => ({
+    ...cat,
+    items: items.filter((item) => item.category === cat.id),
+  })).filter((cat) => cat.items.length > 0)
+}
 
 export const MENU_PERM_PREFIX = 'menu.'
 
@@ -78,7 +105,7 @@ export function getDefaultMenuItemVisibility(
  * Prioriza el override explícito `permissions['menu.<key>']` cuando existe.
  */
 export function isMenuItemVisible(item, user, { jefaturaAcceso = false } = {}) {
-  if (!user || !item) return false
+  if (!user || !item || item.hidden) return false
   const role = user.role || 'asesor'
   const perms = user.permissions || {}
   if (role === 'admin' || perms._all === true) return true
@@ -103,6 +130,7 @@ export function isMenuItemVisible(item, user, { jefaturaAcceso = false } = {}) {
  * Estima la visibilidad por defecto en el editor de Roles (sin usuario concreto).
  */
 export function getRoleEditorDefaultVisibility(item, roleName, perms = {}) {
+  if (!item || item.hidden) return false
   if (roleName === 'admin' || perms._all === true) return true
   if (item.adminOnly) return false
   if (item.requiresJefaturaFlag) return roleName === 'supervisor' && perms[item.permissionKey] === true

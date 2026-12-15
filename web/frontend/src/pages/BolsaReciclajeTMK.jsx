@@ -62,8 +62,9 @@ export default function BolsaReciclajeTMK() {
   const [asesoresList, setAsesoresList] = useState([])
   const [estadosList, setEstadosList] = useState([])
 
-  // Modal de Reasignación Masiva (Lote)
+  // Modal de Reasignación Masiva (Lote o Selección por checkbox)
   const [showModal, setShowModal] = useState(false)
+  const [reassignMode, setReassignMode] = useState('lote') // 'lote' | 'selected'
   const [nombreLote, setNombreLote] = useState('')
   const [cantidadAsignar, setCantidadAsignar] = useState(50)
   const [selectedAsesores, setSelectedAsesores] = useState([])
@@ -184,6 +185,10 @@ export default function BolsaReciclajeTMK() {
   }, [criterio, sedeId, page, search])
 
   useEffect(() => {
+    setSelectedLeadIds([])
+  }, [criterio, sedeId])
+
+  useEffect(() => {
     if (activeTab === 'lotes') {
       fetchLotes()
     }
@@ -224,10 +229,12 @@ export default function BolsaReciclajeTMK() {
       const payload = {
         nombre_lote: nombreLote,
         criterio,
-        limite_leads: Number(cantidadAsignar),
+        limite_leads: reassignMode === 'selected' ? selectedLeadIds.length : Number(cantidadAsignar),
+        ...(reassignMode === 'selected' ? { lead_ids: selectedLeadIds } : {}),
         asesores_ids: selectedAsesores,
         sede_id: sedeId || null,
       }
+      const wasSelectedMode = reassignMode === 'selected'
       const res = await api.post('/api/tmk/reasignar-lote', payload)
       setSuccessMsg(res.data.message || 'Lote reasignado con éxito.')
       setTimeout(() => {
@@ -235,6 +242,9 @@ export default function BolsaReciclajeTMK() {
         setSuccessMsg('')
         setNombreLote('')
         setSelectedAsesores([])
+        if (wasSelectedMode) {
+          setSelectedLeadIds([])
+        }
         fetchResumen()
         fetchLeads()
       }, 1500)
@@ -601,6 +611,7 @@ export default function BolsaReciclajeTMK() {
               </button>
               <button
                 onClick={() => {
+                  setReassignMode('lote')
                   setNombreLote(`Campaña TMK - ${CRITERIOS.find(x => x.key === criterio)?.title} (${new Date().toLocaleDateString()})`)
                   setCantidadAsignar(Math.min(totalLeads || 50, 50))
                   setShowModal(true)
@@ -645,6 +656,7 @@ export default function BolsaReciclajeTMK() {
                 </button>
                 <button
                   onClick={() => {
+                    setReassignMode('selected')
                     setNombreLote(`Campaña TMK - Seleccionados (${new Date().toLocaleDateString()})`)
                     setCantidadAsignar(selectedLeadIds.length)
                     setShowModal(true)
@@ -1040,7 +1052,9 @@ export default function BolsaReciclajeTMK() {
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                 <RotateCcw size={18} className="text-rose-500" />
-                Lanzar Campaña de Reciclaje TMK
+                {reassignMode === 'selected'
+                  ? `Reasignar ${selectedLeadIds.length} Lead(s) Seleccionados a TMK`
+                  : 'Lanzar Campaña de Reciclaje TMK'}
               </h3>
               <button
                 onClick={() => setShowModal(false)}
@@ -1076,20 +1090,26 @@ export default function BolsaReciclajeTMK() {
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  Cantidad de Leads a Reciclar (Máx. {totalLeads})
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max={totalLeads || 1}
-                  value={cantidadAsignar}
-                  onChange={e => setCantidadAsignar(e.target.value)}
-                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-800 outline-none focus:ring-2 focus:ring-rose-500/20 font-bold"
-                  required
-                />
-              </div>
+              {reassignMode === 'selected' ? (
+                <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900">
+                  Se reasignarán exactamente los <strong>{selectedLeadIds.length}</strong> lead{selectedLeadIds.length !== 1 ? 's' : ''} marcado{selectedLeadIds.length !== 1 ? 's' : ''} en la lista.
+                </div>
+              ) : (
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Cantidad de Leads a Reciclar (Máx. {totalLeads})
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={totalLeads || 1}
+                    value={cantidadAsignar}
+                    onChange={e => setCantidadAsignar(e.target.value)}
+                    className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-800 outline-none focus:ring-2 focus:ring-rose-500/20 font-bold"
+                    required
+                  />
+                </div>
+              )}
 
               {/* Selector de Asesores y Supervisores TMK */}
               <div>
@@ -1136,9 +1156,9 @@ export default function BolsaReciclajeTMK() {
                 </div>
               </div>
 
-              {selectedAsesores.length > 0 && cantidadAsignar > 0 && (
+              {selectedAsesores.length > 0 && (reassignMode === 'selected' ? selectedLeadIds.length : cantidadAsignar) > 0 && (
                 <div className="p-3 bg-indigo-50 text-indigo-700 text-[11px] rounded-xl font-medium">
-                  Reparto Equitativo: Aproximadamente <strong>{Math.ceil(cantidadAsignar / selectedAsesores.length)}</strong> leads por destinatario.
+                  Reparto Equitativo: Aproximadamente <strong>{Math.ceil((reassignMode === 'selected' ? selectedLeadIds.length : Number(cantidadAsignar)) / selectedAsesores.length)}</strong> leads por destinatario.
                 </div>
               )}
 

@@ -126,8 +126,11 @@ def registrar_venta_cerrada_en_inventario_y_comisiones(
     fecha_venta: Optional[date] = None,
     registrado_desde: str = "venta_cerrada_crm",
     created_by: Optional[str] = None,
+    cliente_nombre: Optional[str] = None,
+    distrito: Optional[str] = None,
+    estrategia: Optional[str] = None,
 ) -> dict:
-    """Actualiza/crea el lote en Inventario como vendido, calcula comisión por regla y registra el cierre."""
+    """Actualiza/crea el lote en Inventario como vendido, calcula comisión y sincroniza Cierres."""
     proy = (proyecto or "").strip()
     mz = (manzana or "").strip()
     lt = (lote or "").strip()
@@ -135,6 +138,31 @@ def registrar_venta_cerrada_en_inventario_y_comisiones(
     mon = (moneda or "PEN").strip().upper()
     if mon not in ("PEN", "USD"):
         mon = "PEN"
+
+    cli_nom = (cliente_nombre or "").strip() or None
+    dist_val = (distrito or "").strip() or None
+    est_val = (estrategia or "").strip() or None
+    if lead_id:
+        cur.execute(
+            """
+            SELECT TRIM(COALESCE(l.nombres, '') || ' ' || COALESCE(l.apellidos, '')) AS cliente,
+                   l.ciudad,
+                   COALESCE(NULLIF(TRIM(f.nombre), ''), NULLIF(TRIM(l.estrategia), '')) AS est
+            FROM crm.leads l
+            LEFT JOIN crm.fuentes f ON f.id = l.fuente_id
+            WHERE l.id = %s
+            LIMIT 1
+            """,
+            (lead_id,),
+        )
+        lrow = cur.fetchone()
+        if lrow:
+            if not cli_nom and (lrow.get("cliente") or "").strip():
+                cli_nom = lrow["cliente"].strip()
+            if not dist_val and (lrow.get("ciudad") or "").strip():
+                dist_val = lrow["ciudad"].strip()
+            if not est_val and (lrow.get("est") or "").strip():
+                est_val = lrow["est"].strip()
 
     if monto_inicial is not None and costo > 0:
         m_ini = round(float(monto_inicial), 2)
@@ -259,6 +287,7 @@ def registrar_venta_cerrada_en_inventario_y_comisiones(
                 comision_monto = %s,
                 comision_supervisor = %s,
                 moneda = %s,
+                estrategia = COALESCE(%s, estrategia),
                 estado = 'VENDIDO',
                 registrado_desde = %s,
                 codigo_correlativo = %s,
@@ -270,7 +299,7 @@ def registrar_venta_cerrada_en_inventario_y_comisiones(
                 anio, mes, mes_nombre, asesor_nombre, proy, mz or None, lote_display, lote_id,
                 f_str, f_venta, monto_raw, costo, costo, m_ini, p_ini,
                 calc["pct_comision_aplicado"], calc["comision_asesor"], calc["comision_supervisor"],
-                mon, registrado_desde, codigo_corr, created_by, reg_id,
+                mon, est_val, registrado_desde, codigo_corr, created_by, reg_id,
             ),
         )
     else:
@@ -290,7 +319,7 @@ def registrar_venta_cerrada_en_inventario_y_comisiones(
                 fecha_ingreso, fecha_ingreso_date,
                 monto_raw, monto_numerico, costo_lote, monto_inicial, pct_inicial,
                 comision_pct, comision_monto, comision_supervisor,
-                moneda, estado, origen, registrado_desde, codigo_correlativo, created_by
+                moneda, estrategia, estado, origen, registrado_desde, codigo_correlativo, created_by
             )
             VALUES (
                 %s, 'cierre', %s, %s, %s, %s,
@@ -298,7 +327,7 @@ def registrar_venta_cerrada_en_inventario_y_comisiones(
                 %s, %s,
                 %s, %s, %s, %s, %s,
                 %s, %s, %s,
-                %s, 'VENDIDO', 'crm', %s, %s, %s::uuid
+                %s, %s, 'VENDIDO', 'crm', %s, %s, %s::uuid
             )
             """,
             (
@@ -307,14 +336,118 @@ def registrar_venta_cerrada_en_inventario_y_comisiones(
                 f_str, f_venta,
                 monto_raw, costo, costo, m_ini, p_ini,
                 calc["pct_comision_aplicado"], calc["comision_asesor"], calc["comision_supervisor"],
-                mon, registrado_desde, codigo_corr, created_by,
+                mon, est_val, registrado_desde, codigo_corr, created_by,
             ),
         )
+
+    # 4. Sincronizar en crm.cierres_lotes_registros para la pestaña Gestión de Lotes -> Cierres
+    moneda_cl = "DOLARES" if mon == "USD" else "SOLES"
+    pct_ratio = round(min(100.0, max(0.0, p_ini)) / 100.0, 4)
+    pct_raw_cl = "CONTADO" if p_ini >= 100.0 else f"{round(p_ini, 2):g}%"
+    cli_final = cli_nom or f"Cierre {lote_display}"
+    est_final = est_val or ("Carga Comisiones" if registrado_desde == "carga_comisiones" else "CRM Directo")
+    obs_cl = f"Sincronizado automáticamente ({codigo_corr} · {tipo_cierre})"
+
+    existing_cl = None
+    if lead_id:
+        cur.execute(
+            """
+            SELECT id FROM crm.cierres_lotes_registros
+            WHERE activo = TRUE AND lead_id = %s
+            ORDER BY id DESC LIMIT 1
+            """,
+            (lead_id,),
+        )
+        existing_cl = cur.fetchone()
+    if not existing_cl:
+        cur.execute(
+            """
+            SELECT id FROM crm.cierres_lotes_registros
+            WHERE activo = TRUE
+              AND LOWER(TRIM(COALESCE(proyecto, ''))) = LOWER(TRIM(%s))
+              AND LOWER(TRIM(COALESCE(lote, ''))) = LOWER(TRIM(%s))
+            ORDER BY id DESC LIMIT 1
+            """,
+            (proy, lote_display),
+        )
+        existing_cl = cur.fetchone()
+
+    if existing_cl:
+        cierre_lote_id = existing_cl["id"]
+        cur.execute(
+            """
+            UPDATE crm.cierres_lotes_registros
+            SET anio = %s,
+                mes = %s,
+                mes_nombre = %s,
+                asesor = %s,
+                proyecto = %s,
+                lote = %s,
+                cliente_nombre = %s,
+                distrito = COALESCE(%s, distrito),
+                fecha_ingreso_inicial = %s,
+                fecha_ingreso_date = %s,
+                monto_total = %s,
+                moneda = %s,
+                pct_inicial = %s,
+                pct_inicial_raw = %s,
+                estrategia = COALESCE(%s, estrategia),
+                cantidad_inicial = %s,
+                lead_id = COALESCE(%s, lead_id),
+                observaciones = %s,
+                updated_by = %s::uuid,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (
+                anio, mes, mes_nombre, asesor_nombre, proy, lote_display,
+                cli_final, dist_val, f_str, f_venta, costo, moneda_cl,
+                pct_ratio, pct_raw_cl, est_final, m_ini, lead_id, obs_cl,
+                created_by, cierre_lote_id,
+            ),
+        )
+    else:
+        cur.execute(
+            "SELECT COALESCE(MAX(orden_fila), 0) + 1 AS next_orden FROM crm.cierres_lotes_registros WHERE anio = %s AND mes = %s AND activo = TRUE",
+            (anio, mes),
+        )
+        next_cl_orden = int((cur.fetchone() or {}).get("next_orden") or 1)
+        cur.execute(
+            """
+            INSERT INTO crm.cierres_lotes_registros (
+                anio, mes, mes_nombre, orden_fila,
+                asesor, proyecto, lote, cliente_nombre, distrito,
+                fecha_ingreso_inicial, fecha_ingreso_date,
+                monto_total, moneda, pct_inicial, pct_inicial_raw,
+                estrategia, cantidad_inicial, observaciones,
+                origen, lead_id, created_by, updated_by
+            )
+            VALUES (
+                %s, %s, %s, %s,
+                %s, %s, %s, %s, %s,
+                %s, %s,
+                %s, %s, %s, %s,
+                %s, %s, %s,
+                'crm', %s, %s::uuid, %s::uuid
+            )
+            RETURNING id
+            """,
+            (
+                anio, mes, mes_nombre, next_cl_orden,
+                asesor_nombre, proy, lote_display, cli_final, dist_val,
+                f_str, f_venta,
+                costo, moneda_cl, pct_ratio, pct_raw_cl,
+                est_final, m_ini, obs_cl,
+                lead_id, created_by, created_by,
+            ),
+        )
+        cierre_lote_id = cur.fetchone()["id"]
 
     return {
         "lote_id": lote_id,
         "lote_accion": lote_accion,
         "cierre_id": reg_id,
+        "cierre_lote_id": cierre_lote_id,
         "codigo_correlativo": codigo_corr,
         "costo_lote": costo,
         "monto_inicial": m_ini,

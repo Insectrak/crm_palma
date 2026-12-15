@@ -35,7 +35,8 @@ router = APIRouter(prefix="/api/tmk", tags=["Bolsa Reciclaje TMK"])
 class ReasignarLoteRequest(BaseModel):
     nombre_lote: str = Field(..., min_length=3, max_length=150)
     criterio: str = Field(..., pattern="^(no_contesta|inactivos_30d|ex_asesores|base_historica|todos)$")
-    limite_leads: int = Field(50, ge=1, le=2000)
+    limite_leads: Optional[int] = Field(50, ge=1, le=2000)
+    lead_ids: Optional[list[int]] = None
     asesores_ids: list[str] = Field(..., min_items=1)
     sede_id: Optional[str] = None
     descripcion: Optional[str] = None
@@ -748,17 +749,32 @@ def reasignar_lote_tmk(
     current_user: TokenData = Depends(require_supervisor_or_admin),
 ):
     """Crea un lote y reasigna los leads seleccionados equitativamente entre los asesores de TMK."""
+    clean_lead_ids: list[int] = []
+    seen_ids: set[int] = set()
+    for raw_id in (body.lead_ids or []):
+        try:
+            lid = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if lid > 0 and lid not in seen_ids:
+            seen_ids.add(lid)
+            clean_lead_ids.append(lid)
+
     where_parts = [
         "l.activo = TRUE",
         "e.nombre NOT ILIKE '%%Matr%%'",
         "e.nombre NOT ILIKE '%%Ganad%%'",
-        _build_criterio_where(body.criterio),
     ]
-    params = []
+    params: list = []
 
-    if body.sede_id:
-        where_parts.append("l.sede_id = %s::uuid")
-        params.append(body.sede_id)
+    if clean_lead_ids:
+        where_parts.append("l.id = ANY(%s)")
+        params.append(clean_lead_ids)
+    else:
+        where_parts.append(_build_criterio_where(body.criterio))
+        if body.sede_id:
+            where_parts.append("l.sede_id = %s::uuid")
+            params.append(body.sede_id)
 
     where_sql = " AND ".join(where_parts)
 
@@ -776,27 +792,49 @@ def reasignar_lote_tmk(
                 nuevo_estado_row = cur.fetchone()
             nuevo_estado_id = nuevo_estado_row["id"] if nuevo_estado_row else None
 
-            # 3. Seleccionar los leads candidatos respetando el límite
-            cur.execute(
-                f"""
-                SELECT
-                    l.id,
-                    l.asesor_id AS asesor_anterior_id,
-                    l.fuente_id AS fuente_anterior_id,
-                    l.estado_id AS estado_anterior_id
-                FROM crm.leads l
-                JOIN crm.estados_lead e ON e.id = l.estado_id
-                WHERE {where_sql}
-                ORDER BY l.created_at ASC
-                LIMIT %s
-                FOR UPDATE OF l SKIP LOCKED
-                """,
-                params + [body.limite_leads],
-            )
+            # 3. Seleccionar los leads exactos si vienen por checkbox, o los N más antiguos del segmento
+            if clean_lead_ids:
+                cur.execute(
+                    f"""
+                    SELECT
+                        l.id,
+                        l.asesor_id AS asesor_anterior_id,
+                        l.fuente_id AS fuente_anterior_id,
+                        l.estado_id AS estado_anterior_id
+                    FROM crm.leads l
+                    JOIN crm.estados_lead e ON e.id = l.estado_id
+                    WHERE {where_sql}
+                    ORDER BY array_position(%s::int[], l.id) ASC
+                    FOR UPDATE OF l SKIP LOCKED
+                    """,
+                    params + [clean_lead_ids],
+                )
+            else:
+                cur.execute(
+                    f"""
+                    SELECT
+                        l.id,
+                        l.asesor_id AS asesor_anterior_id,
+                        l.fuente_id AS fuente_anterior_id,
+                        l.estado_id AS estado_anterior_id
+                    FROM crm.leads l
+                    JOIN crm.estados_lead e ON e.id = l.estado_id
+                    WHERE {where_sql}
+                    ORDER BY l.created_at ASC
+                    LIMIT %s
+                    FOR UPDATE OF l SKIP LOCKED
+                    """,
+                    params + [body.limite_leads or 50],
+                )
             candidatos = cur.fetchall()
 
             if not candidatos:
-                raise HTTPException(status_code=400, detail="No se encontraron leads disponibles para el criterio y sede seleccionados.")
+                detail_msg = (
+                    "Ninguno de los leads seleccionados está disponible para reasignar."
+                    if clean_lead_ids
+                    else "No se encontraron leads disponibles para el criterio y sede seleccionados."
+                )
+                raise HTTPException(status_code=400, detail=detail_msg)
 
             # 4. Crear el lote en crm.lotes_reciclaje
             cur.execute(
@@ -926,7 +964,7 @@ def reasignar_lote_tmk(
                     (
                         lead_id,
                         current_user.user_id,
-                        f"Reasignado a TMK vía lote '{body.nombre_lote}' (Criterio: {body.criterio})",
+                        f"Reasignado a TMK vía lote '{body.nombre_lote}' ({'Selección manual' if clean_lead_ids else f'Criterio: {body.criterio}'})",
                     ),
                 )
 

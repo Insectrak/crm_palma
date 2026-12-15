@@ -112,11 +112,25 @@ def get_roi_estrategias(
             )
             inversiones = [dict(r) for r in cur.fetchall()]
 
+            inv_map = {_norm_strategy_key(r["estrategia"]): r for r in inversiones}
+            # Si una inversión (ej. "Widu (FB/IG)") está vinculada a una fuente del glosario
+            # (ej. "Facebook"), atribuir leads/citas/separaciones/cierres de esa fuente a dicha estrategia.
+            fuente_id_to_inv_key: dict[int, str] = {}
+            source_alias_to_inv_key: dict[str, str] = {}
+            for r in inversiones:
+                inv_k = _norm_strategy_key(r["estrategia"])
+                if r.get("fuente_id") is not None:
+                    fuente_id_to_inv_key.setdefault(int(r["fuente_id"]), inv_k)
+                if r.get("fuente_nombre"):
+                    fn_k = _norm_strategy_key(r["fuente_nombre"])
+                    if fn_k and fn_k not in inv_map:
+                        source_alias_to_inv_key.setdefault(fn_k, inv_k)
+
             cur.execute(
                 """
                 SELECT
                     COALESCE(NULLIF(TRIM(f.nombre), ''), NULLIF(TRIM(l.estrategia), ''), 'Sin fuente') AS estrategia_key,
-                    MIN(f.id) AS fuente_id,
+                    f.id AS fuente_id,
                     COUNT(DISTINCT l.id)::int AS total_leads,
                     COUNT(DISTINCT l.id) FILTER (
                         WHERE EXISTS (SELECT 1 FROM crm.contactos c WHERE c.lead_id = l.id AND (c.fecha_cita IS NOT NULL OR LOWER(COALESCE(c.resultado,'')) LIKE '%%cita%%'))
@@ -130,13 +144,35 @@ def get_roi_estrategias(
                 LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
                 WHERE l.activo = TRUE
                   AND DATE_TRUNC('month', l.created_at AT TIME ZONE 'America/Lima')::date = %s::date
-                GROUP BY estrategia_key
+                GROUP BY estrategia_key, f.id
                 """,
                 (start_date,),
             )
-            lead_stats = {r["estrategia_key"].lower(): dict(r) for r in cur.fetchall()}
+            lead_stats: dict[str, dict] = {}
+            for raw_ls in cur.fetchall():
+                r_ls = dict(raw_ls)
+                fid = r_ls.get("fuente_id")
+                raw_k = _norm_strategy_key(r_ls.get("estrategia_key"))
+                if fid is not None and int(fid) in fuente_id_to_inv_key:
+                    target_k = fuente_id_to_inv_key[int(fid)]
+                else:
+                    target_k = source_alias_to_inv_key.get(raw_k, raw_k)
+                slot = lead_stats.setdefault(target_k, {
+                    "estrategia_key": r_ls.get("estrategia_key"),
+                    "fuente_id": fid,
+                    "total_leads": 0,
+                    "leads_con_cita": 0,
+                    "leads_separacion": 0,
+                    "leads_venta": 0,
+                })
+                slot["total_leads"] += int(r_ls.get("total_leads") or 0)
+                slot["leads_con_cita"] += int(r_ls.get("leads_con_cita") or 0)
+                slot["leads_separacion"] += int(r_ls.get("leads_separacion") or 0)
+                slot["leads_venta"] += int(r_ls.get("leads_venta") or 0)
+                if slot.get("fuente_id") is None and fid is not None:
+                    slot["fuente_id"] = fid
 
-            known_keys = set(lead_stats.keys()) | {_norm_strategy_key(r["estrategia"]) for r in inversiones}
+            known_keys = set(lead_stats.keys()) | set(inv_map.keys()) | set(source_alias_to_inv_key.keys())
 
             # Separaciones del mes (con atribución por lead_id -> fuente si existe)
             cur.execute(
@@ -145,6 +181,7 @@ def get_roi_estrategias(
                     sr.tipo,
                     sr.estrategia,
                     sr.monto_numerico::float AS monto_numerico,
+                    f.id AS lead_fuente_id,
                     f.nombre AS lead_fuente_nombre
                 FROM crm.separaciones_registros sr
                 LEFT JOIN crm.leads l ON l.id = sr.lead_id
@@ -155,7 +192,12 @@ def get_roi_estrategias(
             )
             sep_agg: dict[str, dict] = {}
             for sr in cur.fetchall():
-                bkey = _resolve_canonical_bucket(sr.get("estrategia"), sr.get("lead_fuente_nombre"), known_keys)
+                lf_id = sr.get("lead_fuente_id")
+                if lf_id is not None and int(lf_id) in fuente_id_to_inv_key:
+                    bkey = fuente_id_to_inv_key[int(lf_id)]
+                else:
+                    raw_b = _resolve_canonical_bucket(sr.get("estrategia"), sr.get("lead_fuente_nombre"), known_keys)
+                    bkey = source_alias_to_inv_key.get(raw_b, raw_b)
                 slot = sep_agg.setdefault(bkey, {
                     "est_key": sr.get("lead_fuente_nombre") or sr.get("estrategia") or bkey,
                     "sep_registros": 0,
@@ -179,6 +221,7 @@ def get_roi_estrategias(
                     cl.monto_total::float AS monto_total,
                     cl.moneda,
                     cl.tipo_cambio::float AS tipo_cambio,
+                    f.id AS lead_fuente_id,
                     f.nombre AS lead_fuente_nombre
                 FROM crm.cierres_lotes_registros cl
                 LEFT JOIN crm.leads l ON l.id = cl.lead_id
@@ -189,7 +232,12 @@ def get_roi_estrategias(
             )
             cierre_agg: dict[str, dict] = {}
             for cl in cur.fetchall():
-                bkey = _resolve_canonical_bucket(cl.get("estrategia"), cl.get("lead_fuente_nombre"), known_keys)
+                lf_id = cl.get("lead_fuente_id")
+                if lf_id is not None and int(lf_id) in fuente_id_to_inv_key:
+                    bkey = fuente_id_to_inv_key[int(lf_id)]
+                else:
+                    raw_b = _resolve_canonical_bucket(cl.get("estrategia"), cl.get("lead_fuente_nombre"), known_keys)
+                    bkey = source_alias_to_inv_key.get(raw_b, raw_b)
                 slot = cierre_agg.setdefault(bkey, {
                     "est_key": cl.get("lead_fuente_nombre") or cl.get("estrategia") or bkey,
                     "cierres_cnt": 0,
@@ -202,7 +250,6 @@ def get_roi_estrategias(
                 slot["cierres_cnt"] += 1
                 slot["monto_cierres"] += monto
 
-    inv_map = {_norm_strategy_key(r["estrategia"]): r for r in inversiones}
     all_keys = sorted(set(inv_map.keys()) | set(lead_stats.keys()) | set(sep_agg.keys()) | set(cierre_agg.keys()))
 
     rows = []
@@ -248,6 +295,7 @@ def get_roi_estrategias(
             "inversion_id": (inv or {}).get("id"),
             "estrategia": display_name,
             "fuente_id": (inv or {}).get("fuente_id") or ld.get("fuente_id"),
+            "fuente_nombre": (inv or {}).get("fuente_nombre"),
             "moneda": (inv or {}).get("moneda") or "PEN",
             "monto_invertido": monto_inv,
             "origen_inversion": (inv or {}).get("origen_inversion") or "manual",
@@ -713,6 +761,7 @@ class ComisionReglaIn(BaseModel):
 
 class CargaVentaManualIn(BaseModel):
     asesor: str = Field(..., min_length=1, max_length=150)
+    cliente: Optional[str] = None
     proyecto: str = Field(..., min_length=1, max_length=150)
     manzana: Optional[str] = ""
     lote: str = Field(..., min_length=1, max_length=100)
@@ -877,6 +926,7 @@ def cargar_venta_historica_o_manual(
                 fecha_venta=f_venta,
                 registrado_desde="carga_comisiones",
                 created_by=current_user.user_id,
+                cliente_nombre=data.cliente,
             )
         conn.commit()
     return {"ok": True, **res}
@@ -923,10 +973,24 @@ def get_comisiones_gerencia(
                     sr.comision_supervisor::float AS comision_supervisor,
                     COALESCE(l.tipo_cierre, 'Cierre autónomo') AS tipo_cierre,
                     COALESCE(l.legal_estado, 'sin_enviar') AS legal_estado,
-                    TRIM(COALESCE(l.nombres,'') || ' ' || COALESCE(l.apellidos,'')) AS cliente_nombre
+                    COALESCE(NULLIF(TRIM(COALESCE(l.nombres,'') || ' ' || COALESCE(l.apellidos,'')), ''), cl_match.cliente_nombre) AS cliente_nombre
                 FROM crm.separaciones_registros sr
                 LEFT JOIN crm.lotes_inventario li ON li.id = sr.lote_id
                 LEFT JOIN crm.leads l ON l.id = COALESCE(sr.lead_id, li.lead_id)
+                LEFT JOIN LATERAL (
+                    SELECT cl.cliente_nombre
+                    FROM crm.cierres_lotes_registros cl
+                    WHERE cl.activo = TRUE
+                      AND (
+                          (sr.lead_id IS NOT NULL AND cl.lead_id = sr.lead_id)
+                          OR (
+                              LOWER(TRIM(COALESCE(cl.proyecto, ''))) = LOWER(TRIM(COALESCE(sr.proyecto, '')))
+                              AND LOWER(TRIM(COALESCE(cl.lote, ''))) = LOWER(TRIM(COALESCE(sr.lote, '')))
+                          )
+                      )
+                    ORDER BY cl.id DESC
+                    LIMIT 1
+                ) cl_match ON TRUE
                 WHERE sr.activo = TRUE AND sr.anio = %s AND sr.mes = %s {legal_filter}
                 ORDER BY sr.fecha_ingreso_date DESC NULLS LAST, sr.id DESC
                 """,

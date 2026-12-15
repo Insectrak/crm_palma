@@ -222,8 +222,13 @@ export default function EstrategiasROI() {
             {(data.items || []).map((r, idx) => (
               <tr key={idx} className="hover:bg-slate-50/60">
                 <td className="px-4 py-3">
-                  <div className="font-semibold flex items-center gap-1.5">
+                  <div className="font-semibold flex items-center gap-1.5 flex-wrap">
                     <span>{r.estrategia}</span>
+                    {r.fuente_nombre && r.fuente_nombre.toLowerCase() !== (r.estrategia || '').toLowerCase() && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                        Fuente: {r.fuente_nombre}
+                      </span>
+                    )}
                     {r.origen_inversion === 'ads_sync' && (
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
                         Ads
