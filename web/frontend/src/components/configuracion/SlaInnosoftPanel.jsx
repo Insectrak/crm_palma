@@ -97,15 +97,15 @@ export function InnosoftConfigPanel() {
           <Server size={18} className="text-indigo-600" />
           <h2 className="font-bold text-base">Conector Administrativo / Contable Innosoft ERP</h2>
         </div>
-        <form onSubmit={handleSave} className="space-y-3 text-sm">
+        <form onSubmit={handleSave} autoComplete="off" className="space-y-3 text-sm">
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={Boolean(cfg.enabled)} onChange={e => setCfg(p => ({ ...p, enabled: e.target.checked }))} />
             <span>Habilitar envío hacia API de Innosoft</span>
           </label>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <Input placeholder="URL Base Innosoft (https://...)" value={cfg.base_url} onChange={e => setCfg(p => ({ ...p, base_url: e.target.value }))} />
-            <Input placeholder="Código Empresa" value={cfg.company_code} onChange={e => setCfg(p => ({ ...p, company_code: e.target.value }))} />
-            <Input type="password" placeholder="API Key / Token" value={cfg.api_key} onChange={e => setCfg(p => ({ ...p, api_key: e.target.value }))} />
+            <Input name="innosoft_base_url" autoComplete="off" placeholder="URL Base Innosoft (https://...)" value={cfg.base_url} onChange={e => setCfg(p => ({ ...p, base_url: e.target.value }))} />
+            <Input name="innosoft_company_code" autoComplete="off" placeholder="Código Empresa" value={cfg.company_code} onChange={e => setCfg(p => ({ ...p, company_code: e.target.value }))} />
+            <Input name="innosoft_api_key" type="password" autoComplete="new-password" placeholder="API Key / Token" value={cfg.api_key} onChange={e => setCfg(p => ({ ...p, api_key: e.target.value }))} />
           </div>
           {msg && <div className="p-2 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">{msg}</div>}
           <Button type="submit" size="sm">Guardar Conector</Button>

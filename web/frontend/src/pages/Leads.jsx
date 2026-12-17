@@ -24,21 +24,12 @@ import api from '@/lib/api'
 import { buildTeamGroups, flattenGroups } from '@/lib/teamGroups'
 import { fireAssignmentChanged } from '@/lib/events'
 import { hasPermission } from '@/lib/permissions'
-import { getTodayDateString } from '@/lib/utils'
+import { getTodayDateString, formatLimaDateParts } from '@/lib/utils'
 import { getFichaTecnicaStats } from '@/lib/fichaTecnica'
 
 const PAGE_SIZE = 50
 
-function formatDateParts(iso) {
-  if (!iso) return null
-  const d = new Date(iso)
-  const dd = String(d.getDate()).padStart(2, '0')
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const yy = String(d.getFullYear()).slice(-2)
-  const hh = String(d.getHours()).padStart(2, '0')
-  const mi = String(d.getMinutes()).padStart(2, '0')
-  return { date: `${dd}/${mm}/${yy}`, time: `${hh}:${mi}` }
-}
+const formatDateParts = formatLimaDateParts
 
 function DateCell({ iso }) {
   const parts = formatDateParts(iso)

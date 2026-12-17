@@ -22,7 +22,7 @@ export default function InventarioCotizadorTab() {
   const [lotes, setLotes] = useState([])
   const [proyectosCatalogo, setProyectosCatalogo] = useState([])
   const [proyectoFilter, setProyectoFilter] = useState('')
-  const [estadoFilter, setEstadoFilter] = useState('disponible')
+  const [estadoFilter, setEstadoFilter] = useState('')
   const [search, setSearch] = useState('')
   const [showLoteModal, setShowLoteModal] = useState(false)
   const [quoteModal, setQuoteModal] = useState(null)
@@ -40,13 +40,9 @@ export default function InventarioCotizadorTab() {
   const loadData = useCallback(async () => {
     const r1 = await api.get('/api/lotes-inventario/resumen')
     setResumen(r1.data || { totales: {}, por_proyecto: [] })
-    if (!proyectoFilter) {
-      setLotes([])
-      return
-    }
     const r2 = await api.get('/api/lotes-inventario', {
       params: {
-        proyecto: proyectoFilter,
+        proyecto: proyectoFilter || undefined,
         estado: estadoFilter || undefined,
         search: search.trim() || undefined,
       },
@@ -139,34 +135,36 @@ export default function InventarioCotizadorTab() {
 
   return (
     <div className="space-y-5">
-      {/* Filtro obligatorio por proyecto + listado simple */}
+      {/* Filtros por proyecto, estado y búsqueda */}
       <div className="bg-white dark:bg-[#121a29] p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2 items-center">
           <div className="flex items-center gap-2">
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-              Proyecto <span className="text-rose-500">*</span>
+            <label htmlFor="inv-proyecto-filter" className="text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              Proyecto
             </label>
             <select
+              id="inv-proyecto-filter"
+              name="proyecto"
               value={proyectoFilter}
               onChange={e => setProyectoFilter(e.target.value)}
               className="h-9 text-sm font-semibold border border-indigo-300 rounded-md px-3 bg-white dark:bg-slate-900 min-w-[220px]"
             >
-              <option value="">— Selecciona un proyecto —</option>
+              <option value="">Todos los proyectos</option>
               {proyectosOpciones.map(p => (
                 <option key={p} value={p}>{p}</option>
               ))}
             </select>
           </div>
 
-          <select value={estadoFilter} onChange={e => setEstadoFilter(e.target.value)} className="h-9 text-sm border rounded-md px-3 bg-white dark:bg-slate-900">
-            <option value="disponible">Solo disponibles</option>
+          <select id="inv-estado-filter" name="estado" aria-label="Filtrar por estado" value={estadoFilter} onChange={e => setEstadoFilter(e.target.value)} className="h-9 text-sm border rounded-md px-3 bg-white dark:bg-slate-900">
             <option value="">Todos los estados</option>
+            <option value="disponible">Solo disponibles</option>
             <option value="separado">Separado</option>
             <option value="vendido">Vendido</option>
             <option value="bloqueado">Bloqueado</option>
           </select>
 
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar manzana o lote..." className="w-48 h-9 text-sm" />
+          <Input id="inv-search-filter" name="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar proyecto, manzana o lote..." className="w-56 h-9 text-sm" />
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -205,15 +203,7 @@ export default function InventarioCotizadorTab() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {!proyectoFilter ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
-                  <Building2 size={24} className="mx-auto mb-2 text-indigo-500 opacity-80" />
-                  <div className="font-semibold text-sm">Selecciona un proyecto arriba para consultar sus lotes disponibles.</div>
-                  <div className="text-xs text-slate-400 mt-0.5">El filtro por proyecto es obligatorio para mantener una vista ágil y clara.</div>
-                </td>
-              </tr>
-            ) : lotes.length === 0 ? (
+            {lotes.length === 0 ? (
               <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">Sin lotes registrados en inventario.</td></tr>
             ) : lotes.map(l => {
               const sim = l.moneda === 'USD' ? 'US$' : 'S/'
@@ -235,7 +225,13 @@ export default function InventarioCotizadorTab() {
                         Liberar
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => openCotizador(l)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={l.estado === 'vendido' || l.estado === 'bloqueado'}
+                      title={l.estado === 'vendido' || l.estado === 'bloqueado' ? `Lote ${l.estado} — no disponible para cotizar` : 'Generar cotización'}
+                      onClick={() => openCotizador(l)}
+                    >
                       <Calculator size={13} className="mr-1" /> Cotizar
                     </Button>
                   </td>

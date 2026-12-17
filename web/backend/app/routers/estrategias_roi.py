@@ -793,7 +793,16 @@ def list_comisiones_reglas(current_user: TokenData = Depends(get_current_user)):
                          proyecto ASC, inicial_desde_pct ASC
                 """
             )
-            return {"items": [dict(r) for r in (cur.fetchall() or [])]}
+            rows = []
+            for r in (cur.fetchall() or []):
+                d = dict(r)
+                d["inicial_desde_pct"] = round(float(d.get("inicial_desde_pct") or 0), 2)
+                d["inicial_hasta_pct"] = round(float(d.get("inicial_hasta_pct") or 0), 2)
+                d["pct_comision_asesor"] = round(float(d.get("pct_comision_asesor") or 0), 3)
+                d["pct_comision_segunda_voz"] = round(float(d.get("pct_comision_segunda_voz") or 0), 3)
+                d["pct_comision_supervisor"] = round(float(d.get("pct_comision_supervisor") or 0), 3)
+                rows.append(d)
+            return {"items": rows}
 
 
 @router.post("/comisiones/reglas", status_code=201)
@@ -869,19 +878,51 @@ def preview_comision_calculo(
     costo_lote: float = Query(..., gt=0),
     pct_inicial: float = Query(0.0, ge=0, le=100),
     tipo_cierre: str = Query("Cierre autónomo"),
+    asesor_id: Optional[str] = Query(None),
+    asesor_nombre: Optional[str] = Query(None),
     current_user: TokenData = Depends(get_current_user),
 ):
     """Permite previsualizar la comisión estimada en vivo al cerrar una venta o cotizar."""
-    from app.services.comisiones_service import calcular_comision_por_regla
+    from datetime import datetime
+    from app.services.comisiones_service import LIMA_TZ, calcular_comision_por_regla
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            return calcular_comision_por_regla(
+            res = calcular_comision_por_regla(
                 cur,
                 proyecto=proyecto,
                 costo_lote=costo_lote,
                 pct_inicial=pct_inicial,
                 tipo_cierre=tipo_cierre,
             )
+            ventas_previas = None
+            ase_name = (asesor_nombre or "").strip()
+            if asesor_id and not ase_name:
+                cur.execute(
+                    "SELECT TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')) AS n FROM auth.users WHERE id = %s::uuid LIMIT 1",
+                    (asesor_id,),
+                )
+                ur = cur.fetchone()
+                if ur and (ur.get("n") or "").strip():
+                    ase_name = ur["n"].strip()
+            if ase_name:
+                now_lima = datetime.now(LIMA_TZ)
+                cur.execute(
+                    """
+                    SELECT COUNT(*)::int AS c
+                    FROM crm.separaciones_registros
+                    WHERE activo = TRUE
+                      AND tipo <> 'separacion'
+                      AND anio = %s AND mes = %s
+                      AND LOWER(TRIM(COALESCE(asesor, ''))) = LOWER(TRIM(%s))
+                    """,
+                    (now_lima.year, now_lima.month, ase_name),
+                )
+                ventas_previas = int((cur.fetchone() or {}).get("c") or 0)
+            es_primera = (ventas_previas == 0) if ventas_previas is not None else False
+            res["ventas_previas_mes"] = ventas_previas
+            res["es_primera_venta_mes"] = es_primera
+            res["comision_asesor_efectiva"] = 0.0 if es_primera else res["comision_asesor"]
+            return res
 
 
 @router.post("/comisiones/cargar-venta", status_code=201)

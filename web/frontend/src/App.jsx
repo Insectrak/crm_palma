@@ -547,6 +547,7 @@ export default function App() {
               {/* Configuración y usuarios */}
               <Route path="configuracion" element={<Configuracion />} />
               <Route path="usuarios" element={<Navigate to="/configuracion?tab=usuarios" replace />} />
+              <Route path="roles" element={<Navigate to="/configuracion?tab=roles" replace />} />
             </Route>
 
             {/* Cualquier ruta desconocida → primer módulo visible */}

@@ -8,6 +8,7 @@ import io
 import logging
 import re
 from datetime import datetime, timezone
+from app.utils.date_range import format_lima_short as _format_lima_short
 from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, Body
 from fastapi.responses import StreamingResponse
@@ -647,6 +648,116 @@ def exportar_leads(
 
 
 # ---------------------------------------------------------------------------
+# Chequear duplicado on-blur (antes de /{lead_id} para evitar 422)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/check-duplicate")
+def check_duplicate(
+    telefono: Optional[str] = None,
+    email: Optional[str] = None,
+    dni: Optional[str] = None,
+    current_user: TokenData = Depends(get_current_user),
+):
+    """V067: chequea si ya existe un lead con estos datos.
+
+    Devuelve `{ match: lead | null, match_field: "telefono"|"email"|"dni"|null }`.
+    El frontend lo invoca onBlur del campo telefono/email/dni para mostrar
+    warning ANTES de submit (patron estandar).
+
+    Acepta los 3 campos opcionalmente — basta con uno para chequear.
+    Search order: telefono > email > dni (telefono es el match mas fuerte).
+    El match ignora leads merged_into.
+    """
+    if not (telefono or email or dni):
+        return {"match": None, "match_field": None}
+
+    role_clause, role_params = role_filter(current_user)
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            if telefono:
+                tel = telefono.strip()
+                cur.execute(
+                    f"""
+                    SELECT
+                        l.id, l.nombres, l.apellidos, l.telefono, l.email,
+                        l.asesor_id::text AS asesor_id,
+                        (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
+                         FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
+                        e.nombre AS estado_nombre,
+                        l.created_at::text AS created_at
+                    FROM crm.leads l
+                    LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
+                    WHERE RIGHT(REGEXP_REPLACE(COALESCE(l.telefono, ''), '\\D', '', 'g'), 9)
+                        = RIGHT(REGEXP_REPLACE(%s, '\\D', '', 'g'), 9)
+                      AND LENGTH(REGEXP_REPLACE(COALESCE(l.telefono, ''), '\\D', '', 'g')) >= 9
+                      AND LENGTH(REGEXP_REPLACE(%s, '\\D', '', 'g')) >= 9
+                      AND l.activo = TRUE
+                      AND l.merged_into IS NULL
+                      AND ({role_clause})
+                    ORDER BY (l.asesor_id IS NOT NULL) DESC, l.created_at DESC
+                    LIMIT 1
+                    """,
+                    [tel, tel] + role_params,
+                )
+                row = cur.fetchone()
+                if row:
+                    return {"match": dict(row), "match_field": "telefono"}
+
+            if email:
+                em = email.strip().lower()
+                cur.execute(
+                    f"""
+                    SELECT
+                        l.id, l.nombres, l.apellidos, l.telefono, l.email,
+                        l.asesor_id::text AS asesor_id,
+                        (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
+                         FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
+                        e.nombre AS estado_nombre,
+                        l.created_at::text AS created_at
+                    FROM crm.leads l
+                    LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
+                    WHERE LOWER(l.email) = %s
+                      AND l.activo = TRUE
+                      AND l.merged_into IS NULL
+                      AND ({role_clause})
+                    LIMIT 1
+                    """,
+                    [em] + role_params,
+                )
+                row = cur.fetchone()
+                if row:
+                    return {"match": dict(row), "match_field": "email"}
+
+            if dni:
+                d = dni.strip()
+                cur.execute(
+                    f"""
+                    SELECT
+                        l.id, l.nombres, l.apellidos, l.telefono, l.email,
+                        l.asesor_id::text AS asesor_id,
+                        (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
+                         FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
+                        e.nombre AS estado_nombre,
+                        l.created_at::text AS created_at
+                    FROM crm.leads l
+                    LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
+                    WHERE l.dni = %s
+                      AND l.activo = TRUE
+                      AND l.merged_into IS NULL
+                      AND ({role_clause})
+                    LIMIT 1
+                    """,
+                    [d] + role_params,
+                )
+                row = cur.fetchone()
+                if row:
+                    return {"match": dict(row), "match_field": "dni"}
+
+    return {"match": None, "match_field": None}
+
+
+# ---------------------------------------------------------------------------
 # Detalle de un lead
 # ---------------------------------------------------------------------------
 
@@ -944,121 +1055,6 @@ def _validate_lead_payload(data, fuente_nombre: Optional[str]):
     if fuente_nombre and "convenio" in fuente_nombre.lower():
         if not (hasattr(data, "codigo_convenio") and data.codigo_convenio and data.codigo_convenio.strip()):
             raise HTTPException(status_code=422, detail="Es obligatorio indicar el código de convenio.")
-
-
-@router.get("/check-duplicate")
-def check_duplicate(
-    telefono: Optional[str] = None,
-    email: Optional[str] = None,
-    dni: Optional[str] = None,
-    current_user: TokenData = Depends(get_current_user),
-):
-    """V067: chequea si ya existe un lead con estos datos.
-
-    Devuelve `{ match: lead | null, match_field: "telefono"|"email"|"dni"|null }`.
-    El frontend lo invoca onBlur del campo telefono/email/dni para mostrar
-    warning ANTES de submit (patron estandar).
-
-    Acepta los 3 campos opcionalmente — basta con uno para chequear.
-    Search order: telefono > email > dni (telefono es el match mas fuerte).
-    El match ignora leads merged_into.
-    """
-    if not (telefono or email or dni):
-        return {"match": None, "match_field": None}
-
-    role_clause, role_params = role_filter(current_user)
-    with get_db() as conn:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            # Telefono — match por ULTIMOS 9 DIGITOS (longitud celular Peru).
-            # Antes era match EXACTO (l.telefono = %s) — fallaba con cualquier
-            # diferencia de formato. Caso real (Oscar Apestegui +51924223814):
-            # el frontend probaba 4 formatos pero el lead en DB estaba con
-            # un 5to formato distinto → ningun match → InfoTab vacio.
-            #
-            # Mismo patron RIGHT(_, 9) que usan llamadas.py y el phone_match
-            # de whatsapp.py — consistencia en toda la app.
-            if telefono:
-                tel = telefono.strip()
-                cur.execute(
-                    f"""
-                    SELECT
-                        l.id, l.nombres, l.apellidos, l.telefono, l.email,
-                        l.asesor_id::text AS asesor_id,
-                        (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
-                         FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
-                        e.nombre AS estado_nombre,
-                        l.created_at::text AS created_at
-                    FROM crm.leads l
-                    LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
-                    WHERE RIGHT(REGEXP_REPLACE(COALESCE(l.telefono, ''), '\\D', '', 'g'), 9)
-                        = RIGHT(REGEXP_REPLACE(%s, '\\D', '', 'g'), 9)
-                      AND LENGTH(REGEXP_REPLACE(COALESCE(l.telefono, ''), '\\D', '', 'g')) >= 9
-                      AND LENGTH(REGEXP_REPLACE(%s, '\\D', '', 'g')) >= 9
-                      AND l.activo = TRUE
-                      AND l.merged_into IS NULL
-                      AND ({role_clause})
-                    ORDER BY (l.asesor_id IS NOT NULL) DESC, l.created_at DESC
-                    LIMIT 1
-                    """,
-                    [tel, tel] + role_params,
-                )
-                row = cur.fetchone()
-                if row:
-                    return {"match": dict(row), "match_field": "telefono"}
-
-            # Email — match case-insensitive
-            if email:
-                em = email.strip().lower()
-                cur.execute(
-                    f"""
-                    SELECT
-                        l.id, l.nombres, l.apellidos, l.telefono, l.email,
-                        l.asesor_id::text AS asesor_id,
-                        (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
-                         FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
-                        e.nombre AS estado_nombre,
-                        l.created_at::text AS created_at
-                    FROM crm.leads l
-                    LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
-                    WHERE LOWER(l.email) = %s
-                      AND l.activo = TRUE
-                      AND l.merged_into IS NULL
-                      AND ({role_clause})
-                    LIMIT 1
-                    """,
-                    [em] + role_params,
-                )
-                row = cur.fetchone()
-                if row:
-                    return {"match": dict(row), "match_field": "email"}
-
-            # DNI — match exacto sin formato
-            if dni:
-                d = dni.strip()
-                cur.execute(
-                    f"""
-                    SELECT
-                        l.id, l.nombres, l.apellidos, l.telefono, l.email,
-                        l.asesor_id::text AS asesor_id,
-                        (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
-                         FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
-                        e.nombre AS estado_nombre,
-                        l.created_at::text AS created_at
-                    FROM crm.leads l
-                    LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
-                    WHERE l.dni = %s
-                      AND l.activo = TRUE
-                      AND l.merged_into IS NULL
-                      AND ({role_clause})
-                    LIMIT 1
-                    """,
-                    [d] + role_params,
-                )
-                row = cur.fetchone()
-                if row:
-                    return {"match": dict(row), "match_field": "dni"}
-
-    return {"match": None, "match_field": None}
 
 
 @router.post("", status_code=201)
@@ -1942,7 +1938,7 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
                         cierre_detalle = f"{tc} (2da voz: {sv})" if (tc == "Con segunda voz" and sv) else tc
                         notas_log += f" · Cierre: {cierre_detalle}"
                     elif fields.get("fecha_proxima_gestion"):
-                        notas_log += f" · Próx. gestión: {fields['fecha_proxima_gestion']}"
+                        notas_log += f" · Próx. gestión: {_format_lima_short(fields['fecha_proxima_gestion'])}"
 
                     # V119: Si el admin cambia el estado de un lead que cumple reglas automatizadas,
                     # se apaga el cambio automático y se deja evidencia explícita en el historial.
@@ -2426,7 +2422,7 @@ def update_estado(lead_id: int, data: EstadoUpdate, current_user: TokenData = De
                 cierre_detalle = f"{data.tipo_cierre} (2da voz: {data.segunda_voz})" if (data.tipo_cierre == "Con segunda voz" and data.segunda_voz) else data.tipo_cierre
                 notas_log += f" · Cierre: {cierre_detalle}"
             elif data.fecha_proxima_gestion:
-                notas_log += f" · Próx. gestión: {data.fecha_proxima_gestion}"
+                notas_log += f" · Próx. gestión: {_format_lima_short(data.fecha_proxima_gestion)}"
 
             if activar_gestion_admin:
                 notas_log += " · 🛡️ Caso especial: Gestión por Administración (se ha apagado el cambio automático para este lead)"

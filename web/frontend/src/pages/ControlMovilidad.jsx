@@ -5,12 +5,13 @@ import { Input } from '@/components/ui/input'
 import useAuthStore from '@/store/authStore'
 import useCopyProtection from '@/hooks/useCopyProtection'
 import { hasPermission } from '@/lib/permissions'
+import { limaLocalToIso, isoToLimaLocalInput, formatLimaDateParts } from '@/lib/utils'
 import api from '@/lib/api'
 
 const ESTADOS = [
-  { id: 'pendiente_supervisor', label: 'Pendiente Supervisora', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+  { id: 'pendiente_supervisor', label: 'Pendiente Supervisor', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
   { id: 'pendiente', label: 'Pendiente (Legacy)', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
-  { id: 'aprobada_supervisor', label: 'Aprob. Sup. · Pend. Leidy', cls: 'bg-violet-100 text-violet-800 border-violet-200' },
+  { id: 'aprobada_supervisor', label: 'Aprob. Sup. · Pend. Jefatura', cls: 'bg-violet-100 text-violet-800 border-violet-200' },
   { id: 'aprobada', label: 'Aprobada · Visita Oficial', cls: 'bg-blue-100 text-blue-800 border-blue-200' },
   { id: 'en_ruta', label: 'En Ruta', cls: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
   { id: 'completada', label: 'Completada', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
@@ -22,16 +23,14 @@ export default function ControlMovilidad() {
   const { user } = useAuthStore()
   useCopyProtection(user?.role === 'asesor', 'control_movilidad')
   const isSupervisorApprover = user?.role === 'admin' || user?.role === 'supervisor' || hasPermission(user, 'movilidad.manage')
-  const userNameNorm = String(user?.nombre_completo || user?.first_name || '').toLowerCase()
-  const isLeidyApprover = (
+  const roleNameNorm = String(user?.role_name || user?.role || '').toLowerCase()
+  const isJefaturaApprover = (
     user?.role === 'admin'
     || hasPermission(user, '_all')
     || hasPermission(user, 'movilidad.manage')
-    || ['administracion', 'movilidad', 'operaciones'].includes(String(user?.role || '').toLowerCase())
-    || userNameNorm.includes('leidy')
-    || userNameNorm.includes('lady')
+    || ['administracion', 'movilidad', 'operaciones', 'jefatura'].includes(roleNameNorm)
   )
-  const isManager = isSupervisorApprover || isLeidyApprover
+  const isManager = isSupervisorApprover || isJefaturaApprover
   const canExport = user?.role !== 'asesor' && (user?.role === 'admin' || user?.role === 'supervisor' || hasPermission(user, 'reportes.export'))
 
   const [items, setItems] = useState([])
@@ -101,8 +100,13 @@ export default function ControlMovilidad() {
   const handleCreate = async (e) => {
     e.preventDefault()
     setError('')
+    const fechaNorm = limaLocalToIso(form.fecha_visita)
+    if (!fechaNorm || new Date(fechaNorm).getTime() < Date.now() - 5 * 60 * 1000) {
+      setError('No puedes registrar una solicitud de movilidad con fecha pasada.')
+      return
+    }
     try {
-      await api.post('/api/movilidad', form)
+      await api.post('/api/movilidad', { ...form, fecha_visita: fechaNorm })
       setShowModal(false)
       setForm({
         proyecto: '',
@@ -117,7 +121,7 @@ export default function ControlMovilidad() {
         tipo_unidad: 'Automovil',
         observaciones: '',
       })
-      setOkMsg('Solicitud enviada a Supervisora para aprobación inicial.')
+      setOkMsg('Solicitud enviada a Supervisor para aprobación inicial.')
       loadData()
     } catch (err) {
       setError(err?.response?.data?.detail || 'No se pudo registrar la solicitud')
@@ -130,7 +134,7 @@ export default function ControlMovilidad() {
     setActionBusyId(it.id)
     try {
       const res = await api.post(`/api/movilidad/${it.id}/aprobar-supervisor`, {})
-      setOkMsg(res.data?.message || 'Aprobado por Supervisora y derivado a Leidy.')
+      setOkMsg(res.data?.message || 'Aprobado por Supervisor y derivado a Jefatura.')
       loadData()
     } catch (err) {
       setError(err?.response?.data?.detail || 'No se pudo aprobar la solicitud')
@@ -139,7 +143,7 @@ export default function ControlMovilidad() {
     }
   }
 
-  const handleAprobarLeidy = async (e) => {
+  const handleAprobarJefatura = async (e) => {
     e.preventDefault()
     if (!assignModalItem) return
     setError('')
@@ -234,8 +238,8 @@ export default function ControlMovilidad() {
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
         {[
           { k: 'total', label: 'Total Solicitudes', icon: Car, cls: 'text-slate-700 bg-slate-50' },
-          { k: 'pendiente_supervisor', label: 'Pend. Supervisora', icon: Clock, cls: 'text-amber-700 bg-amber-50' },
-          { k: 'aprobada_supervisor', label: 'Pend. Leidy (Unidad)', icon: Clock, cls: 'text-violet-700 bg-violet-50' },
+          { k: 'pendiente_supervisor', label: 'Pend. Supervisor', icon: Clock, cls: 'text-amber-700 bg-amber-50' },
+          { k: 'aprobada_supervisor', label: 'Pend. Jefatura (Unidad)', icon: Clock, cls: 'text-violet-700 bg-violet-50' },
           { k: 'aprobada', label: 'Aprobadas', icon: CheckCircle, cls: 'text-blue-700 bg-blue-50' },
           { k: 'en_ruta', label: 'En Ruta', icon: Truck, cls: 'text-indigo-700 bg-indigo-50' },
           { k: 'completada', label: 'Completadas', icon: CheckCircle, cls: 'text-emerald-700 bg-emerald-50' },
@@ -322,7 +326,10 @@ export default function ControlMovilidad() {
               return (
                 <tr key={it.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
                   <td className="px-4 py-3 whitespace-nowrap font-medium">
-                    {it.fecha_visita ? String(it.fecha_visita).replace('T', ' ').slice(0, 16) : '—'}
+                    {(() => {
+                      const p = formatLimaDateParts(it.fecha_visita)
+                      return p ? `${p.date} ${p.time}` : '—'
+                    })()}
                   </td>
                   <td className="px-4 py-3 font-semibold text-indigo-700">{it.proyecto}</td>
                   <td className="px-4 py-3">
@@ -369,7 +376,7 @@ export default function ControlMovilidad() {
                         Aprobar (Sup.)
                       </Button>
                     )}
-                    {isLeidyApprover && (it.estado === 'aprobada_supervisor' || it.estado === 'pendiente_supervisor' || it.estado === 'pendiente') && (
+                    {isJefaturaApprover && (it.estado === 'aprobada_supervisor' || it.estado === 'pendiente_supervisor' || it.estado === 'pendiente') && (
                       <Button
                         size="sm"
                         className="bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -424,7 +431,7 @@ export default function ControlMovilidad() {
         </table>
       </div>
 
-      {/* Modal Crear Solicitud (Formato de Lady) */}
+      {/* Modal Crear Solicitud */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={handleCreate} className="bg-white dark:bg-[#121a29] rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-3 shadow-xl border">
@@ -434,8 +441,10 @@ export default function ControlMovilidad() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold">Proyecto *</label>
+                <label htmlFor="mov-new-proyecto" className="text-xs font-semibold">Proyecto *</label>
                 <input
+                  id="mov-new-proyecto"
+                  name="proyecto"
                   required
                   list="proy-mov-list"
                   value={form.proyecto}
@@ -448,10 +457,13 @@ export default function ControlMovilidad() {
                 </datalist>
               </div>
               <div>
-                <label className="text-xs font-semibold">Fecha y hora de visita *</label>
+                <label htmlFor="mov-new-fecha" className="text-xs font-semibold">Fecha y hora de visita *</label>
                 <input
+                  id="mov-new-fecha"
+                  name="fecha_visita"
                   required
                   type="datetime-local"
+                  min={isoToLimaLocalInput(new Date().toISOString())}
                   value={form.fecha_visita}
                   onChange={e => setForm(p => ({ ...p, fecha_visita: e.target.value }))}
                   className="w-full mt-1 text-sm border rounded-md px-2.5 py-1.5"
@@ -498,10 +510,10 @@ export default function ControlMovilidad() {
         </div>
       )}
 
-      {/* Modal Nivel 2 (Leidy): Asignar Chofer / Placa y Aprobar Oficialmente */}
+      {/* Modal Nivel 2 (Jefatura / Movilidad): Asignar Chofer / Placa y Aprobar Oficialmente */}
       {assignModalItem && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={handleAprobarLeidy} className="bg-white dark:bg-[#121a29] rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl border">
+          <form onSubmit={handleAprobarJefatura} className="bg-white dark:bg-[#121a29] rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl border">
             <h2 className="font-bold text-base border-b pb-2">
               Aprobar Movilidad y Asignar Unidad #{assignModalItem.id}
             </h2>
@@ -549,8 +561,10 @@ export default function ControlMovilidad() {
               </div>
             )}
             <div>
-              <label className="text-xs font-semibold">Observaciones de Leidy / Movilidad</label>
+              <label htmlFor="mov-assign-obs" className="text-xs font-semibold">Observaciones de Jefatura / Movilidad</label>
               <textarea
+                id="mov-assign-obs"
+                name="observaciones"
                 value={assignForm.observaciones}
                 onChange={e => setAssignForm(p => ({ ...p, observaciones: e.target.value }))}
                 rows={2}

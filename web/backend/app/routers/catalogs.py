@@ -302,7 +302,21 @@ def get_tipos_contacto(current_user: TokenData = Depends(get_current_user)):
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(_CREATE_CONTACTO_CATALOGS_SQL)
-            cur.execute("SELECT id, nombre, icono FROM crm.tipos_contacto WHERE activo=TRUE ORDER BY orden")
+            cur.execute(
+                """
+                SELECT id, nombre, icono
+                FROM (
+                    SELECT DISTINCT ON (LOWER(TRIM(nombre)))
+                        id, nombre, icono, orden
+                    FROM crm.tipos_contacto
+                    WHERE activo = TRUE
+                    ORDER BY LOWER(TRIM(nombre)),
+                             CASE WHEN nombre ~ '^[A-ZÁÉÍÓÚÑ]' THEN 0 ELSE 1 END,
+                             orden, id
+                ) sub
+                ORDER BY orden, id
+                """
+            )
             return cur.fetchall()
 
 
@@ -378,14 +392,33 @@ def reorder_resultados_contacto(data: ReorderRequest, admin: TokenData = Depends
 
 @router.post("/tipos-contacto", status_code=201)
 def create_tipo_contacto(data: CatalogoItem, admin: TokenData = Depends(require_admin)):
+    nombre_clean = re.sub(r"\s+", " ", (data.nombre or "").strip())
+    if not nombre_clean:
+        raise HTTPException(status_code=400, detail="El nombre del tipo de contacto es obligatorio")
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, nombre, icono, activo FROM crm.tipos_contacto WHERE LOWER(TRIM(nombre)) = LOWER(TRIM(%s)) ORDER BY id LIMIT 1",
+                (nombre_clean,),
+            )
+            existing = cur.fetchone()
+            if existing:
+                if not existing["activo"]:
+                    cur.execute(
+                        "UPDATE crm.tipos_contacto SET activo = TRUE, icono = COALESCE(%s, icono) WHERE id = %s RETURNING id, nombre, icono",
+                        (data.icono, existing["id"]),
+                    )
+                    row = cur.fetchone()
+                    conn.commit()
+                    return row
+                return {"id": existing["id"], "nombre": existing["nombre"], "icono": existing["icono"]}
+
             cur.execute("SELECT COALESCE(MAX(orden),0)+1 AS next_orden FROM crm.tipos_contacto")
             orden = cur.fetchone()["next_orden"]
             cur.execute(
                 "INSERT INTO crm.tipos_contacto (nombre, icono, orden) VALUES (%s,%s,%s) "
                 "ON CONFLICT (nombre) DO UPDATE SET activo=TRUE, icono=EXCLUDED.icono RETURNING id, nombre, icono",
-                (data.nombre, data.icono or '📋', orden),
+                (nombre_clean, data.icono or '📋', orden),
             )
             row = cur.fetchone()
         conn.commit()

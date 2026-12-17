@@ -198,6 +198,12 @@ def create_contacto(
     #
     # Tradeoff aceptado: una cita con fecha default (NOW+1h) en lugar de
     # una cita sin fecha. El supervisor puede ajustar via editor.
+    from app.utils.date_range import normalize_lima_timestamp
+    if data.fecha_cita and str(data.fecha_cita).strip():
+        data.fecha_cita = normalize_lima_timestamp(data.fecha_cita)
+    if data.fecha_proxima_accion and str(data.fecha_proxima_accion).strip():
+        data.fecha_proxima_accion = normalize_lima_timestamp(data.fecha_proxima_accion)
+
     es_cita = (
         (data.resultado or '').strip().lower() == 'cita_agendada'
         or (data.tipo_contacto or '').strip().lower() == 'cita'
@@ -207,7 +213,7 @@ def create_contacto(
         default_dt = datetime.now(timezone(timedelta(hours=-5))) + timedelta(hours=1)
         # Redondear a hora exacta (minutos a 0).
         default_dt = default_dt.replace(minute=0, second=0, microsecond=0)
-        data.fecha_cita = default_dt.strftime("%Y-%m-%dT%H:%M:00")
+        data.fecha_cita = default_dt.isoformat()
         logger.warning(
             "AUTO-FIX cita_agendada sin fecha_cita lead=%s user=%s → defaulted to %s",
             lead_id, current_user.user_id, data.fecha_cita
@@ -458,15 +464,16 @@ def update_contacto(
         set_parts.append("resultado = %s");     params.append(data.resultado)
     if data.notas is not None:
         set_parts.append("notas = %s");         params.append(data.notas or None)
+    from app.utils.date_range import normalize_lima_timestamp
     if data.fecha_cita is not None:
         set_parts.append("fecha_cita = %s::timestamptz")
-        params.append(data.fecha_cita if data.fecha_cita.strip() else None)
+        params.append(normalize_lima_timestamp(data.fecha_cita) if data.fecha_cita.strip() else None)
     # V070.97 — paridad total con CREATE: aceptar todos los campos editables.
     if data.proxima_accion is not None:
         set_parts.append("proxima_accion = %s"); params.append(data.proxima_accion or None)
     if data.fecha_proxima_accion is not None:
         set_parts.append("fecha_proxima_accion = %s::timestamptz")
-        params.append(data.fecha_proxima_accion if data.fecha_proxima_accion.strip() else None)
+        params.append(normalize_lima_timestamp(data.fecha_proxima_accion) if data.fecha_proxima_accion.strip() else None)
     if data.tipo_cita is not None:
         set_parts.append("tipo_cita = %s");      params.append(data.tipo_cita or None)
     if data.url_reunion is not None:

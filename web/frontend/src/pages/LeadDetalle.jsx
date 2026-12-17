@@ -31,18 +31,14 @@ import LeadHistorialCambios from '@/components/leads/LeadHistorialCambios'
 import MergedLeadBanner from '@/components/leads/MergedLeadBanner'
 import FusionarLeadModal from '@/components/leads/FusionarLeadModal'
 import { getFichaTecnicaStats } from '@/lib/fichaTecnica'
+import { formatLimaDateTime, isoToLimaLocalInput, limaLocalToIso, tomorrowLimaLocalInput } from '@/lib/utils'
 import useCopyProtection from '@/hooks/useCopyProtection'
 
 /**
  * Formato de fecha-hora ISO a legible en español.
  */
 function formatDateTime(iso) {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleString('es-PE', {
-    timeZone: 'America/Lima',
-    day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  })
+  return formatLimaDateTime(iso)
 }
 
 /**
@@ -867,7 +863,7 @@ function EditContactoForm({ leadId, contacto, tipos, tiposCita = [], resultados,
       return
     }
     const fecha_cita = isCita && form.fecha_cita_date
-      ? `${form.fecha_cita_date}T${form.fecha_cita_time || '09:00'}:00`
+      ? limaLocalToIso(`${form.fecha_cita_date}T${form.fecha_cita_time || '09:00'}`)
       : null
 
     // V042 — Solo validamos fecha pasada si el usuario CAMBIO la fecha.
@@ -1284,20 +1280,20 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
       return
     }
     if ((isCitaProyecto || (isCita && form.solicitar_movilidad)) && (!form.movilidad_punto_recojo.trim() || !(form.movilidad_proyecto || leadProyecto || '').trim())) {
-      setError('Para Visita al proyecto debes completar Proyecto y Punto de recojo en el Control de Movilidad (Formato Lady).')
+      setError('Para Visita al proyecto debes completar Proyecto y Punto de recojo en el Control de Movilidad (Aprobación de Supervisores).')
       return
     }
 
-    // Construir fecha_cita ISO
+    // Construir fecha_cita ISO en America/Lima
     let fecha_cita = null
     if (isCita && form.fecha_cita_date) {
-      fecha_cita = `${form.fecha_cita_date}T${form.fecha_cita_time || '09:00'}:00`
+      fecha_cita = limaLocalToIso(`${form.fecha_cita_date}T${form.fecha_cita_time || '09:00'}`)
     }
 
-    // Construir fecha_proxima_accion ISO (con hora)
+    // Construir fecha_proxima_accion ISO (con hora en America/Lima)
     let fecha_proxima_accion = null
     if (!isCita && form.fecha_proxima_accion_date) {
-      fecha_proxima_accion = `${form.fecha_proxima_accion_date}T${form.fecha_proxima_accion_time || '09:00'}:00`
+      fecha_proxima_accion = limaLocalToIso(`${form.fecha_proxima_accion_date}T${form.fecha_proxima_accion_time || '09:00'}`)
     }
 
     // V041.4: si el usuario eligio cambiar de estado (sea por sugerencia
@@ -1449,7 +1445,7 @@ function NuevoContactoForm({ leadId, leadNombre = '', leadTelefono = '', leadPro
                     disabled={isCitaProyecto}
                     onChange={e => setForm(p => ({ ...p, solicitar_movilidad: e.target.checked }))}
                   />
-                  Control de Movilidad para Visita al proyecto (Formato Lady) {isCitaProyecto && <span className="text-red-500">* Obligatorio</span>}
+                  Control de Movilidad para Visita al proyecto (Aprobación de Supervisores) {isCitaProyecto && <span className="text-red-500">* Obligatorio</span>}
                 </label>
                 {(isCitaProyecto || form.solicitar_movilidad) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -1722,16 +1718,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
     // convierte a null al enviar (el backend acepta null para limpiar).
     sede_id: lead.sede_id || '',
     // V102: campos específicos por estado
-    fecha_proxima_gestion: lead.fecha_proxima_gestion ? (() => {
-      try {
-        const d = new Date(lead.fecha_proxima_gestion)
-        if (!isNaN(d.getTime())) {
-          const tzOffset = d.getTimezoneOffset() * 60000
-          return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16)
-        }
-      } catch { }
-      return ''
-    })() : '',
+    fecha_proxima_gestion: lead.fecha_proxima_gestion ? isoToLimaLocalInput(lead.fecha_proxima_gestion) : '',
     accion_proxima_gestion: lead.accion_proxima_gestion || '',
     motivo_perdida: lead.motivo_perdida || '',
     motivo_perdida_otro: lead.motivo_perdida_otro || '',
@@ -1750,6 +1737,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
     mov_punto_recojo: '',
     mov_num_acompanantes: 1,
     mov_tipo_unidad: 'Automovil',
+    mov_observaciones: '',
     // V060: 'proyecto' y 'estrategia' ya no se editan desde la UI.
     // Si hay datos legacy se preservan en DB pero no se envian en el PATCH.
   })
@@ -1927,8 +1915,8 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
         sede_id: form.sede_id || null,
         // V102 / V111: Campos específicos
         fecha_proxima_gestion: (isSeg || isOpor) && form.fecha_proxima_gestion
-          ? new Date(form.fecha_proxima_gestion).toISOString()
-          : (estadoChangedToVisProy && form.mov_fecha_visita ? new Date(form.mov_fecha_visita).toISOString() : null),
+          ? limaLocalToIso(form.fecha_proxima_gestion)
+          : (estadoChangedToVisProy && form.mov_fecha_visita ? limaLocalToIso(form.mov_fecha_visita) : null),
         accion_proxima_gestion: isOpor && form.accion_proxima_gestion
           ? form.accion_proxima_gestion.trim()
           : (estadoChangedToVisProy && form.mov_proyecto ? `Visita a proyecto ${form.mov_proyecto.trim()}` : null),
@@ -1954,6 +1942,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
       delete patchData.mov_punto_recojo
       delete patchData.mov_num_acompanantes
       delete patchData.mov_tipo_unidad
+      delete patchData.mov_observaciones
       if (!isMatr || !patchData.venta_lote) {
         delete patchData.venta_proyecto
         delete patchData.venta_manzana
@@ -1971,13 +1960,14 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
         await api.post('/api/movilidad', {
           lead_id: Number(lead.id),
           proyecto: form.mov_proyecto.trim(),
-          fecha_visita: form.mov_fecha_visita.length === 16 ? `${form.mov_fecha_visita}:00` : form.mov_fecha_visita,
+          fecha_visita: limaLocalToIso(form.mov_fecha_visita),
           punto_recojo: form.mov_punto_recojo.trim(),
           num_acompanantes: parseInt(form.mov_num_acompanantes || '1', 10),
           quienes_van: form.mov_quienes_van.trim(),
           cliente_nombre: `${form.nombres || ''} ${form.apellidos || ''}`.trim() || `Lead #${lead.id}`,
           cliente_telefono: normalizedPhone || null,
           tipo_unidad: form.mov_tipo_unidad || 'Automovil',
+          observaciones: form.mov_observaciones?.trim() || null,
         })
       }
       onSave()
@@ -2256,10 +2246,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                     next.tipo_cierre = 'Cierre autónomo'
                   }
                   if (isEstadoVisitaProyecto(targetEst?.nombre) && !p.mov_fecha_visita) {
-                    const d = new Date()
-                    d.setDate(d.getDate() + 1)
-                    d.setHours(10, 0, 0, 0)
-                    next.mov_fecha_visita = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+                    next.mov_fecha_visita = tomorrowLimaLocalInput(10, 0)
                   }
                   return next
                 })
@@ -2301,7 +2288,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
           return (
             <div className="mt-3 p-3.5 bg-amber-50/70 border border-amber-200 rounded-lg space-y-2.5 animate-in fade-in">
               <div className="text-xs font-bold text-amber-950">
-                Solicitud de Movilidad (Aprobación Supervisora → Leidy) *
+                Solicitud de Movilidad (Aprobación de Supervisores) *
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
@@ -2313,9 +2300,15 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                   <Input type="datetime-local" value={form.mov_fecha_visita} onChange={e => setForm(p => ({ ...p, mov_fecha_visita: e.target.value }))} className="mt-1 h-8 text-xs bg-white" />
                 </div>
               </div>
-              <div>
-                <Label className="text-[11px] font-semibold">¿Quiénes van? *</Label>
-                <Input value={form.mov_quienes_van} onChange={e => setForm(p => ({ ...p, mov_quienes_van: e.target.value }))} placeholder="Ej: Asesor + Cliente + 1 acompañante" className="mt-1 h-8 text-xs bg-white" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-[11px] font-semibold">¿Quiénes van? *</Label>
+                  <Input value={form.mov_quienes_van} onChange={e => setForm(p => ({ ...p, mov_quienes_van: e.target.value }))} placeholder="Ej: Asesor + Cliente + 1 acompañante" className="mt-1 h-8 text-xs bg-white" />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-semibold">N° Acompañantes</Label>
+                  <Input type="number" min={0} max={20} value={form.mov_num_acompanantes} onChange={e => setForm(p => ({ ...p, mov_num_acompanantes: e.target.value }))} className="mt-1 h-8 text-xs bg-white" />
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="sm:col-span-2">
@@ -2331,6 +2324,10 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
                     <option value="Movilidad propia">Movilidad propia</option>
                   </select>
                 </div>
+              </div>
+              <div>
+                <Label className="text-[11px] font-semibold">Observaciones de movilidad</Label>
+                <Input value={form.mov_observaciones} onChange={e => setForm(p => ({ ...p, mov_observaciones: e.target.value }))} placeholder="Referencia, horario o notas para chofer" className="mt-1 h-8 text-xs bg-white" />
               </div>
               {fieldErrors.movilidad && <p className="text-xs text-red-600">{fieldErrors.movilidad}</p>}
             </div>

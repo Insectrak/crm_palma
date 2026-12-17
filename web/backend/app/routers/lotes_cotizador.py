@@ -370,6 +370,54 @@ def crear_cotizacion(data: CotizacionIn, current_user: TokenData = Depends(get_c
 
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            lote_id_final = data.lote_id
+            lot_row = None
+            if lote_id_final is not None:
+                cur.execute(
+                    "SELECT id, proyecto, manzana, lote, estado FROM crm.lotes_inventario WHERE id = %s AND activo = TRUE LIMIT 1",
+                    (lote_id_final,),
+                )
+                lot_row = cur.fetchone()
+            elif (data.proyecto or "").strip() and (data.lote or "").strip():
+                proy_q = data.proyecto.strip()
+                mz_q = (data.manzana or "").strip()
+                lt_q = data.lote.strip()
+                if mz_q:
+                    cur.execute(
+                        """
+                        SELECT id, proyecto, manzana, lote, estado
+                        FROM crm.lotes_inventario
+                        WHERE activo = TRUE
+                          AND LOWER(TRIM(proyecto)) = LOWER(TRIM(%s))
+                          AND LOWER(TRIM(COALESCE(manzana, ''))) = LOWER(TRIM(%s))
+                          AND LOWER(TRIM(lote)) = LOWER(TRIM(%s))
+                        LIMIT 1
+                        """,
+                        (proy_q, mz_q, lt_q),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        SELECT id, proyecto, manzana, lote, estado
+                        FROM crm.lotes_inventario
+                        WHERE activo = TRUE
+                          AND LOWER(TRIM(proyecto)) = LOWER(TRIM(%s))
+                          AND LOWER(TRIM(lote)) = LOWER(TRIM(%s))
+                        ORDER BY CASE WHEN COALESCE(TRIM(manzana), '') = '' THEN 0 ELSE 1 END, id ASC
+                        LIMIT 1
+                        """,
+                        (proy_q, lt_q),
+                    )
+                lot_row = cur.fetchone()
+                if lot_row:
+                    lote_id_final = lot_row["id"]
+
+            if lot_row and str(lot_row.get("estado") or "").lower() in ("vendido", "bloqueado"):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"El lote {lot_row['proyecto']} Mz.{lot_row.get('manzana') or '—'} Lt.{lot_row['lote']} está {lot_row['estado']} y no puede cotizarse.",
+                )
+
             cur.execute(
                 """
                 INSERT INTO crm.cotizaciones (
@@ -384,7 +432,7 @@ def crear_cotizacion(data: CotizacionIn, current_user: TokenData = Depends(get_c
                     %s, %s, %s, %s,
                     %s, %s, %s::date
                 )
-                RETURNING id, codigo, proyecto, manzana, lote, moneda,
+                RETURNING id, codigo, lote_id, proyecto, manzana, lote, moneda,
                           precio_lista::float AS precio_lista, descuento::float AS descuento,
                           precio_final::float AS precio_final, cuota_inicial::float AS cuota_inicial,
                           monto_financiar::float AS monto_financiar, plazo_meses,
@@ -393,7 +441,7 @@ def crear_cotizacion(data: CotizacionIn, current_user: TokenData = Depends(get_c
                           vigencia_hasta::text AS vigencia_hasta, created_at::text AS created_at
                 """,
                 (
-                    codigo, data.lead_id, data.lote_id, current_user.user_id,
+                    codigo, data.lead_id, lote_id_final, current_user.user_id,
                     data.proyecto.strip(), data.manzana or "", data.lote or "",
                     data.area_m2, data.moneda.strip().upper(), data.precio_lista, data.descuento,
                     precio_final, data.cuota_inicial, monto_financiar, data.plazo_meses,

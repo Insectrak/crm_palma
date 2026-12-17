@@ -73,9 +73,8 @@ function MsgBox({ msg, onClose }) {
   if (!msg) return null
   const isOk = msg.tipo === 'ok'
   return (
-    <div className={`rounded-lg p-3 text-sm flex items-center justify-between gap-2 ${
-      isOk ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-700'
-    }`}>
+    <div className={`rounded-lg p-3 text-sm flex items-center justify-between gap-2 ${isOk ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-700'
+      }`}>
       <span>{msg.texto}</span>
       <button onClick={onClose} className="opacity-60 hover:opacity-100">
         <XIcon size={14} />
@@ -209,11 +208,15 @@ export default function RolesPage() {
         next[k] = false
       }
       // Coherencia: si quito READ, EDIT tambien queda restringido.
-      if (kind === 'read' && next[k] === false) {
-        next[`field.${obj}.${field}.edit`] = false
-      }
       // Si vuelvo a permitir READ, dejo EDIT con el default (true) — el admin
       // puede deshabilitarlo aparte si quiere lectura sin edicion.
+      if (kind === 'read') {
+        if (next[k] === false) {
+          next[`field.${obj}.${field}.edit`] = false
+        } else {
+          delete next[`field.${obj}.${field}.edit`]
+        }
+      }
       return next
     })
   }
@@ -249,7 +252,7 @@ export default function RolesPage() {
     setMsg(null)
     try {
       await api.patch(`/api/roles/${selectedId}/permissions`, { permissions: perms })
-      await useAuthStore.getState().refreshPermissions().catch(() => {})
+      await useAuthStore.getState().refreshPermissions().catch(() => { })
       setMsg({ tipo: 'ok', texto: 'Permisos actualizados. Los usuarios verán el cambio al instante o en su próxima actualización.' })
       setShowPreview(false)
       await load()
@@ -271,7 +274,7 @@ export default function RolesPage() {
     const keys = new Set([...Object.keys(original), ...Object.keys(perms)])
     for (const k of keys) {
       const before = original[k]
-      const after  = perms[k]
+      const after = perms[k]
 
       if (k === 'asignacion.scope') {
         const bScope = before || (original['asignacion.manage'] ? 'equipo' : '')
@@ -308,13 +311,13 @@ export default function RolesPage() {
       // Si pasamos de `false` a "ausente (true)" → adds (se devuelve acceso).
       if (k.startsWith('field.')) {
         const beforeAllowed = before !== false
-        const afterAllowed  = after !== false
+        const afterAllowed = after !== false
         if (beforeAllowed === afterAllowed) continue
         if (afterAllowed) adds.push(k); else removes.push(k)
       } else {
         // Permisos normales: true = activo, todo lo demás = inactivo.
         const beforeActive = !!before
-        const afterActive  = !!after
+        const afterActive = !!after
         if (beforeActive === afterActive) continue
         if (afterActive) adds.push(k); else removes.push(k)
       }
@@ -478,25 +481,22 @@ export default function RolesPage() {
                 <button
                   key={r.id}
                   onClick={() => selectRole(r)}
-                  className={`w-full text-left px-3 py-2 rounded-md text-sm flex items-center gap-2 transition-colors ${
-                    isSelected
+                  className={`w-full text-left px-3 py-2 rounded-md text-sm flex items-center gap-2 transition-colors ${isSelected
                       ? 'bg-indigo-600 text-white'
                       : 'hover:bg-slate-100 text-slate-700'
-                  }`}
+                    }`}
                 >
                   <Shield className="h-4 w-4 shrink-0" />
                   <span className="flex-1 truncate">{r.name}</span>
                   {r.is_builtin && (
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${
-                      isSelected ? 'bg-white/20' : 'bg-slate-200 text-slate-600'
-                    }`}>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${isSelected ? 'bg-white/20' : 'bg-slate-200 text-slate-600'
+                      }`}>
                       built-in
                     </span>
                   )}
                   {r.user_count > 0 && (
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
-                      isSelected ? 'bg-white/20' : 'bg-blue-50 text-blue-700'
-                    }`}>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5 ${isSelected ? 'bg-white/20' : 'bg-blue-50 text-blue-700'
+                      }`}>
                       <Users size={10} />
                       {r.user_count}
                     </span>
@@ -599,11 +599,10 @@ export default function RolesPage() {
                                   {/* 1. Global */}
                                   <div
                                     onClick={() => setAsignacionScope('global')}
-                                    className={`p-3 rounded-lg border text-left cursor-pointer transition-all ${
-                                      currentScope === 'global'
+                                    className={`p-3 rounded-lg border text-left cursor-pointer transition-all ${currentScope === 'global'
                                         ? 'border-indigo-600 bg-white ring-2 ring-indigo-500/20 shadow-xs'
                                         : 'border-slate-200 bg-white/70 hover:border-slate-300 hover:bg-white'
-                                    }`}
+                                      }`}
                                   >
                                     <div className="flex items-center gap-2 font-medium text-xs text-slate-900">
                                       <input
@@ -623,11 +622,10 @@ export default function RolesPage() {
                                   {/* 2. Solo su equipo */}
                                   <div
                                     onClick={() => setAsignacionScope('equipo')}
-                                    className={`p-3 rounded-lg border text-left cursor-pointer transition-all ${
-                                      currentScope === 'equipo'
+                                    className={`p-3 rounded-lg border text-left cursor-pointer transition-all ${currentScope === 'equipo'
                                         ? 'border-indigo-600 bg-white ring-2 ring-indigo-500/20 shadow-xs'
                                         : 'border-slate-200 bg-white/70 hover:border-slate-300 hover:bg-white'
-                                    }`}
+                                      }`}
                                   >
                                     <div className="flex items-center gap-2 font-medium text-xs text-slate-900">
                                       <input
@@ -647,11 +645,10 @@ export default function RolesPage() {
                                   {/* 3. Personalizado */}
                                   <div
                                     onClick={() => setAsignacionScope('personalizado')}
-                                    className={`p-3 rounded-lg border text-left cursor-pointer transition-all ${
-                                      currentScope === 'personalizado'
+                                    className={`p-3 rounded-lg border text-left cursor-pointer transition-all ${currentScope === 'personalizado'
                                         ? 'border-indigo-600 bg-white ring-2 ring-indigo-500/20 shadow-xs'
                                         : 'border-slate-200 bg-white/70 hover:border-slate-300 hover:bg-white'
-                                    }`}
+                                      }`}
                                   >
                                     <div className="flex items-center gap-2 font-medium text-xs text-slate-900">
                                       <input
@@ -711,27 +708,24 @@ export default function RolesPage() {
                                         <button
                                           type="button"
                                           onClick={() => setUserRoleFilter('todos')}
-                                          className={`px-2 py-1 rounded font-medium transition-colors ${
-                                            userRoleFilter === 'todos' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600 hover:text-slate-900'
-                                          }`}
+                                          className={`px-2 py-1 rounded font-medium transition-colors ${userRoleFilter === 'todos' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                                            }`}
                                         >
                                           Todos ({usersList.length})
                                         </button>
                                         <button
                                           type="button"
                                           onClick={() => setUserRoleFilter('supervisor')}
-                                          className={`px-2 py-1 rounded font-medium transition-colors ${
-                                            userRoleFilter === 'supervisor' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600 hover:text-slate-900'
-                                          }`}
+                                          className={`px-2 py-1 rounded font-medium transition-colors ${userRoleFilter === 'supervisor' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                                            }`}
                                         >
                                           Supervisores ({usersList.filter(u => u.role === 'supervisor').length})
                                         </button>
                                         <button
                                           type="button"
                                           onClick={() => setUserRoleFilter('asesor')}
-                                          className={`px-2 py-1 rounded font-medium transition-colors ${
-                                            userRoleFilter === 'asesor' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600 hover:text-slate-900'
-                                          }`}
+                                          className={`px-2 py-1 rounded font-medium transition-colors ${userRoleFilter === 'asesor' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                                            }`}
                                         >
                                           Asesores ({usersList.filter(u => u.role === 'asesor').length})
                                         </button>
@@ -762,11 +756,10 @@ export default function RolesPage() {
                                               <div className="flex-1 min-w-0">
                                                 <div className="flex items-center gap-2">
                                                   <span className="font-medium text-slate-800 truncate">{name}</span>
-                                                  <span className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${
-                                                    u.role === 'supervisor'
+                                                  <span className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${u.role === 'supervisor'
                                                       ? 'bg-blue-50 text-blue-700 border border-blue-200'
                                                       : 'bg-slate-100 text-slate-600'
-                                                  }`}>
+                                                    }`}>
                                                     {u.role === 'supervisor' ? 'Supervisor' : 'Asesor'}
                                                   </span>
                                                 </div>
@@ -845,11 +838,10 @@ export default function RolesPage() {
                                     className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 hover:bg-slate-50/80 text-xs"
                                   >
                                     <div className="flex items-center gap-2 min-w-0">
-                                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                                        effectiveVisible
+                                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold ${effectiveVisible
                                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                           : 'bg-slate-100 text-slate-500 border border-slate-200'
-                                      }`}>
+                                        }`}>
                                         {effectiveVisible ? <Eye size={10} /> : <EyeOff size={10} />}
                                         {effectiveVisible ? 'Visible' : 'Oculto'}
                                       </span>
@@ -877,11 +869,10 @@ export default function RolesPage() {
                                             key={opt.id}
                                             type="button"
                                             onClick={() => setMenuVisibility(item.key, opt.id)}
-                                            className={`px-2 py-1 rounded text-[11px] font-medium transition-all cursor-pointer ${
-                                              isActive
+                                            className={`px-2 py-1 rounded text-[11px] font-medium transition-all cursor-pointer ${isActive
                                                 ? opt.activeCls
                                                 : 'text-slate-600 hover:text-slate-900'
-                                            }`}
+                                              }`}
                                           >
                                             {opt.label}
                                           </button>
@@ -942,11 +933,10 @@ export default function RolesPage() {
                               <button
                                 type="button"
                                 onClick={() => toggleFieldFlag(objKey, f.key, 'read')}
-                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium ${
-                                  canRead
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium ${canRead
                                     ? 'bg-green-50 text-green-700 hover:bg-green-100'
                                     : 'bg-red-50 text-red-700 hover:bg-red-100'
-                                }`}
+                                  }`}
                                 title={canRead ? 'Marcar como No ver' : 'Permitir lectura'}
                               >
                                 {canRead ? <Eye size={12} /> : <EyeOff size={12} />}
@@ -958,19 +948,18 @@ export default function RolesPage() {
                                 type="button"
                                 onClick={() => toggleFieldFlag(objKey, f.key, 'edit')}
                                 disabled={!canRead}
-                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium ${
-                                  !canRead
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium ${!canRead
                                     ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                                     : canEdit
-                                    ? 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-                                    : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
-                                }`}
+                                      ? 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                                      : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                  }`}
                                 title={
                                   !canRead
                                     ? 'Habilita lectura primero'
                                     : canEdit
-                                    ? 'Marcar como No editar'
-                                    : 'Permitir edición'
+                                      ? 'Marcar como No editar'
+                                      : 'Permitir edición'
                                 }
                               >
                                 <Edit3 size={12} />
@@ -1007,9 +996,9 @@ export default function RolesPage() {
         impactCount={
           (selected?.user_count ?? 0) > 0
             ? {
-                value: selected.user_count,
-                label: `usuario${selected.user_count === 1 ? '' : 's'} con este rol verán el cambio al volver a iniciar sesión`,
-              }
+              value: selected.user_count,
+              label: `usuario${selected.user_count === 1 ? '' : 's'} con este rol ${selected.user_count === 1 ? 'verá' : 'verán'} el cambio al volver a iniciar sesión`,
+            }
             : null
         }
         adds={permsDiff.adds.map(k => permLabel(k, perms))}

@@ -23,8 +23,8 @@ export default function Sparkline({ data, color = '#6366f1', height = 28 }) {
   const gradientId = `spark-${color.replace('#', '')}`
 
   return (
-    <div style={{ width: '100%', height }}>
-      <ResponsiveContainer width="100%" height="100%">
+    <div style={{ width: '100%', height, minWidth: 1, minHeight: height }}>
+      <ResponsiveContainer width="100%" height={height} minWidth={1} minHeight={height} initialDimension={{ width: 180, height }}>
         <AreaChart data={normalized} margin={{ top: 2, bottom: 2, left: 0, right: 0 }}>
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">

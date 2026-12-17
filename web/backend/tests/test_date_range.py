@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from fastapi import HTTPException
 
-from app.utils.date_range import DateRange, parse_date_range
+from app.utils.date_range import DateRange, parse_date_range, normalize_lima_timestamp, format_lima_short
 
 # Lima TZ — la funcion usa America/Lima para resolver "hoy". El test debe
 # usar la MISMA zona para no romper en CI cuando UTC ya cruzo medianoche
@@ -142,3 +142,11 @@ def test_daterange_constructor_directo():
     assert dr.duration_days == 30
     assert dr.label_prev_start == date(2026, 5, 2)
     assert dr.label_prev_end   == date(2026, 5, 31)
+
+
+@pytest.mark.unit
+def test_normalize_and_format_lima_timestamp():
+    assert normalize_lima_timestamp("2026-12-16T10:00:00") == "2026-12-16T10:00:00-05:00"
+    assert normalize_lima_timestamp("2026-12-16T15:00:00Z") == "2026-12-16T15:00:00+00:00"
+    assert format_lima_short("2026-12-16T15:00:00.000Z") == "16/12/2026 10:00"
+    assert format_lima_short("2026-12-16T10:00:00") == "16/12/2026 10:00"

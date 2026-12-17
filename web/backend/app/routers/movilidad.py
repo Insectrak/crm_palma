@@ -1,5 +1,5 @@
 """
-movilidad.py — Control de Movilidad y Formato de Visitas a Proyecto (Formato de Lady).
+movilidad.py — Control de Movilidad y Formato de Visitas a Proyecto.
 
 Permite a los asesores registrar la solicitud de movilidad directamente al agendar una visita
 a proyecto y a Operaciones / Supervisión / Gerencia gestionar unidades, choferes y estados.
@@ -188,12 +188,26 @@ def mis_movilidades_pendientes(current_user: TokenData = Depends(get_current_use
     }
 
 
-def _is_leidy_or_movilidad_approver(user: TokenData) -> bool:
+def _is_jefatura_or_movilidad_approver(user: TokenData) -> bool:
     if user.role == "admin" or has_permission(user, "_all") or has_permission(user, "movilidad.manage"):
         return True
     role_name = str(getattr(user, "role", "") or "").lower()
-    nombre = str(getattr(user, "nombre_completo", "") or "").lower()
-    return role_name in ("administracion", "movilidad", "operaciones") or "leidy" in nombre or "lady" in nombre
+    if role_name in ("administracion", "movilidad", "operaciones", "jefatura"):
+        return True
+    if getattr(user, "role_id", None):
+        try:
+            with get_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT LOWER(COALESCE(name, '')) FROM auth.roles WHERE id = %s LIMIT 1",
+                        (user.role_id,),
+                    )
+                    r = cur.fetchone()
+                    if r and r[0] in ("administracion", "movilidad", "operaciones", "jefatura"):
+                        return True
+        except Exception:
+            pass
+    return False
 
 
 def _is_supervisor_approver(user: TokenData) -> bool:
@@ -218,10 +232,41 @@ def _notify_movilidad_users(user_ids: list[str], title_msg: str, req_id: int, le
 
 @router.post("", status_code=201)
 def create_movilidad(data: MovilidadCreateIn, current_user: TokenData = Depends(get_current_user)):
+    from app.utils.date_range import normalize_lima_timestamp
+    fecha_visita_norm = normalize_lima_timestamp(data.fecha_visita) or data.fecha_visita
     notify_targets: list[str] = []
     asesor_nombre = getattr(current_user, "nombre_completo", None) or current_user.email or "Asesor"
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            if data.lead_id:
+                cur.execute(
+                    """
+                    SELECT id, estado, fecha_visita::text AS fecha_visita, contacto_id
+                    FROM crm.solicitudes_movilidad
+                    WHERE lead_id = %s
+                      AND estado IN ('pendiente', 'pendiente_supervisor', 'aprobada_supervisor', 'aprobada', 'en_ruta')
+                      AND (fecha_visita AT TIME ZONE 'America/Lima')::date = (%s::timestamptz AT TIME ZONE 'America/Lima')::date
+                    ORDER BY id DESC
+                    LIMIT 1
+                    """,
+                    (data.lead_id, fecha_visita_norm),
+                )
+                existing_mov = cur.fetchone()
+                if existing_mov:
+                    if data.contacto_id and not existing_mov.get("contacto_id"):
+                        cur.execute(
+                            "UPDATE crm.solicitudes_movilidad SET contacto_id = %s, updated_at = NOW() WHERE id = %s",
+                            (data.contacto_id, existing_mov["id"]),
+                        )
+                        conn.commit()
+                    return {
+                        "message": "Ya existe una solicitud de movilidad activa para este lead en esa fecha",
+                        "id": existing_mov["id"],
+                        "estado": existing_mov["estado"],
+                        "fecha_visita": existing_mov["fecha_visita"],
+                        "deduplicated": True,
+                    }
+
             supervisor_id = None
             if data.lead_id:
                 cur.execute(
@@ -268,7 +313,7 @@ def create_movilidad(data: MovilidadCreateIn, current_user: TokenData = Depends(
                 (
                     data.lead_id, data.contacto_id, current_user.user_id,
                     supervisor_id, supervisor_id,
-                    data.proyecto.strip(), data.fecha_visita, data.punto_recojo.strip(),
+                    data.proyecto.strip(), fecha_visita_norm, data.punto_recojo.strip(),
                     data.referencia_recojo.strip() if data.referencia_recojo else None,
                     data.num_acompanantes,
                     data.quienes_van.strip() if data.quienes_van else None,
@@ -295,7 +340,7 @@ def create_movilidad(data: MovilidadCreateIn, current_user: TokenData = Depends(
         "movilidad_pendiente_supervisor",
     )
 
-    return {"message": "Solicitud de movilidad enviada a Supervisora para aprobación", **created}
+    return {"message": "Solicitud de movilidad enviada a Supervisor para aprobación", **created}
 
 
 class MovilidadAprobarSupIn(BaseModel):
@@ -308,12 +353,12 @@ def aprobar_movilidad_supervisor(
     data: Optional[MovilidadAprobarSupIn] = None,
     current_user: TokenData = Depends(get_current_user),
 ):
-    """Nivel 1: Supervisora / Gerencia aprueba el viaje y lo pasa a Leidy (Movilidad)."""
+    """Nivel 1: Supervisor aprueba el viaje y lo pasa a Jefatura (Movilidad)."""
     if not _is_supervisor_approver(current_user):
         raise HTTPException(status_code=403, detail="Solo Supervisión o Gerencia puede realizar la aprobación inicial.")
 
-    leidy_targets: list[str] = []
-    leidy_emails: list[str] = []
+    jefatura_targets: list[str] = []
+    jefatura_emails: list[str] = []
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
@@ -349,7 +394,7 @@ def aprobar_movilidad_supervisor(
             )
             updated = dict(cur.fetchone())
 
-            # Buscar a Leidy / Movilidad / Administración para el Nivel 2
+            # Buscar a Jefatura / Movilidad / Administración para el Nivel 2
             cur.execute(
                 """
                 SELECT u.id::text AS id, u.email
@@ -357,40 +402,39 @@ def aprobar_movilidad_supervisor(
                 LEFT JOIN auth.roles r ON r.id = u.role_id
                 WHERE u.is_active = TRUE
                   AND (
-                      LOWER(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')) ~* '(leidy|lady)'
-                      OR LOWER(COALESCE(r.name, '')) IN ('administracion', 'movilidad', 'operaciones')
+                      LOWER(COALESCE(r.name, '')) IN ('administracion', 'movilidad', 'operaciones', 'jefatura')
                       OR COALESCE(r.permissions->>'movilidad.manage', '') = 'true'
                       OR u.role = 'admin'
                   )
-                LIMIT 10
+                LIMIT 15
                 """
             )
             for u in (cur.fetchall() or []):
-                leidy_targets.append(u["id"])
+                jefatura_targets.append(u["id"])
                 if u.get("email"):
-                    leidy_emails.append(u["email"])
+                    jefatura_emails.append(u["email"])
         conn.commit()
 
     _notify_movilidad_users(
-        leidy_targets,
-        f"🚐 Movilidad #{movilidad_id} aprobada por Supervisora: {row.get('asesor_nombre') or 'Asesor'} → {row['proyecto']} (asignar chofer y placa)",
+        jefatura_targets,
+        f"🚐 Movilidad #{movilidad_id} aprobada por Supervisor: {row.get('asesor_nombre') or 'Asesor'} → {row['proyecto']} (asignar chofer y placa)",
         movilidad_id,
         row.get("lead_id"),
-        "movilidad_pendiente_leidy",
+        "movilidad_pendiente_jefatura",
     )
     if row.get("asesor_id"):
         _notify_movilidad_users(
             [row["asesor_id"]],
-            f"👍 Tu solicitud #{movilidad_id} ({row['proyecto']}) fue aprobada por Supervisora y pasó a Leidy para asignar unidad.",
+            f"👍 Tu solicitud #{movilidad_id} ({row['proyecto']}) fue aprobada por Supervisor y pasó a Jefatura para asignar unidad.",
             movilidad_id,
             row.get("lead_id"),
             "movilidad_aprobada_supervisor",
         )
 
-    return {"message": "Aprobación inicial registrada. Notificado a Leidy / Movilidad.", **updated}
+    return {"message": "Aprobación inicial registrada. Notificado a Jefatura / Movilidad.", **updated}
 
 
-class MovilidadAprobarLeidyIn(BaseModel):
+class MovilidadAprobarFinalIn(BaseModel):
     chofer_asignado: Optional[str] = None
     placa: Optional[str] = None
     tipo_unidad: Optional[str] = "Automovil"
@@ -400,12 +444,12 @@ class MovilidadAprobarLeidyIn(BaseModel):
 @router.post("/{movilidad_id}/aprobar-movilidad")
 def aprobar_movilidad_final(
     movilidad_id: int,
-    data: MovilidadAprobarLeidyIn,
+    data: MovilidadAprobarFinalIn,
     current_user: TokenData = Depends(get_current_user),
 ):
-    """Nivel 2 (Leidy / Movilidad): asigna chofer y placa, confirma al asesor y registra la visita oficial."""
-    if not _is_leidy_or_movilidad_approver(current_user):
-        raise HTTPException(status_code=403, detail="Solo Leidy, Administración o Control de Movilidad puede asignar chofer/placa y aprobar.")
+    """Nivel 2 (Jefatura / Movilidad): asigna chofer y placa, confirma al asesor y registra la visita oficial."""
+    if not _is_jefatura_or_movilidad_approver(current_user):
+        raise HTTPException(status_code=403, detail="Solo Jefatura, Administración o Control de Movilidad puede asignar chofer/placa y aprobar.")
 
     tipo_u = (data.tipo_unidad or "Automovil").strip()
     chofer = (data.chofer_asignado or "").strip()
@@ -478,24 +522,63 @@ def aprobar_movilidad_final(
                     (pendiente_cita_id, detalle_mov, detalle_mov, contacto_id_final),
                 )
             elif row.get("lead_id"):
+                # Evitar duplicar una cita de Visita al proyecto si ya existe una en la misma fecha Lima
                 cur.execute(
                     """
-                    INSERT INTO crm.contactos (
-                        lead_id, asesor_id, tipo_contacto, resultado, notas,
-                        fecha_cita, tipo_cita, cita_estado_id
-                    )
-                    VALUES (%s, %s::uuid, 'cita', 'cita_agendada', %s, %s, 'Visita al proyecto', %s)
-                    RETURNING id
+                    SELECT c.id
+                    FROM crm.contactos c
+                    LEFT JOIN crm.cita_estados ce ON ce.id = c.cita_estado_id
+                    WHERE c.lead_id = %s
+                      AND (c.tipo_contacto = 'cita' OR c.fecha_cita IS NOT NULL)
+                      AND LOWER(COALESCE(c.tipo_cita, '')) LIKE '%%visita%%'
+                      AND COALESCE(LOWER(ce.codigo), '') <> 'cancelada'
+                      AND (
+                          c.fecha_cita IS NULL
+                          OR (c.fecha_cita AT TIME ZONE 'America/Lima')::date = (%s::timestamptz AT TIME ZONE 'America/Lima')::date
+                      )
+                    ORDER BY c.id DESC
+                    LIMIT 1
                     """,
-                    (row["lead_id"], row.get("asesor_id") or current_user.user_id, detalle_mov, row["fecha_visita"], pendiente_cita_id),
+                    (row["lead_id"], row["fecha_visita"]),
                 )
-                c_created = cur.fetchone()
-                if c_created:
-                    contacto_id_final = c_created["id"]
+                existing_cita = cur.fetchone()
+                if existing_cita:
+                    contacto_id_final = existing_cita["id"]
+                    cur.execute(
+                        """
+                        UPDATE crm.contactos
+                        SET notas = CASE
+                            WHEN COALESCE(TRIM(notas), '') = '' THEN %s
+                            WHEN POSITION('aprobada' IN LOWER(notas)) > 0 THEN notas
+                            ELSE notas || E'\n' || %s
+                        END
+                        WHERE id = %s
+                        """,
+                        (detalle_mov, detalle_mov, contacto_id_final),
+                    )
                     cur.execute(
                         "UPDATE crm.solicitudes_movilidad SET contacto_id = %s WHERE id = %s",
                         (contacto_id_final, movilidad_id),
                     )
+                else:
+                    cur.execute(
+                        """
+                        INSERT INTO crm.contactos (
+                            lead_id, asesor_id, tipo_contacto, resultado, notas,
+                            fecha_cita, tipo_cita, cita_estado_id
+                        )
+                        VALUES (%s, %s::uuid, 'cita', 'cita_agendada', %s, %s, 'Visita al proyecto', %s)
+                        RETURNING id
+                        """,
+                        (row["lead_id"], row.get("asesor_id") or current_user.user_id, detalle_mov, row["fecha_visita"], pendiente_cita_id),
+                    )
+                    c_created = cur.fetchone()
+                    if c_created:
+                        contacto_id_final = c_created["id"]
+                        cur.execute(
+                            "UPDATE crm.solicitudes_movilidad SET contacto_id = %s WHERE id = %s",
+                            (contacto_id_final, movilidad_id),
+                        )
             updated["contacto_id"] = contacto_id_final
         conn.commit()
 
@@ -521,7 +604,7 @@ def rechazar_movilidad(
     data: Optional[MovilidadRechazoIn] = None,
     current_user: TokenData = Depends(get_current_user),
 ):
-    if not (_is_supervisor_approver(current_user) or _is_leidy_or_movilidad_approver(current_user)):
+    if not (_is_supervisor_approver(current_user) or _is_jefatura_or_movilidad_approver(current_user)):
         raise HTTPException(status_code=403, detail="Sin permiso para rechazar solicitudes de movilidad.")
     motivo = (data.motivo if data and data.motivo else "Solicitud observada / rechazada").strip()
     with get_db() as conn:

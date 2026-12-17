@@ -219,11 +219,17 @@ def create_contacto_v2(
         (data.resultado or '').strip().lower() == 'cita_agendada'
         or (data.tipo_contacto or '').strip().lower() == 'cita'
     )
+    from app.utils.date_range import normalize_lima_timestamp
+    if data.fecha_cita and str(data.fecha_cita).strip():
+        data.fecha_cita = normalize_lima_timestamp(data.fecha_cita)
+    if data.fecha_proxima_accion and str(data.fecha_proxima_accion).strip():
+        data.fecha_proxima_accion = normalize_lima_timestamp(data.fecha_proxima_accion)
+
     if es_cita and not (data.fecha_cita and data.fecha_cita.strip()):
         from datetime import datetime, timezone, timedelta
         default_dt = datetime.now(timezone(timedelta(hours=-5))) + timedelta(hours=1)
         default_dt = default_dt.replace(minute=0, second=0, microsecond=0)
-        data.fecha_cita = default_dt.strftime("%Y-%m-%dT%H:%M:00")
+        data.fecha_cita = default_dt.isoformat()
         logger.warning(
             "AUTO-FIX cita_agendada sin fecha_cita lead=%s user=%s → defaulted to %s",
             lead_id, current_user.user_id, data.fecha_cita
@@ -368,12 +374,14 @@ def create_contacto_v2(
                     ne_row = cur.fetchone()
                     ne_nombre = ne_row["nombre"] if ne_row else str(data.nuevo_estado_id)
                     prox_act = str(data.fecha_proxima_accion).strip() if (data.fecha_proxima_accion and str(data.fecha_proxima_accion).strip()) else None
+                    es_cambio_por_cita = es_cita or bool(data.fecha_cita and str(data.fecha_cita).strip())
+                    nota_estado = f"Estado → {ne_nombre} (por Cita)" if es_cambio_por_cita else f"Estado → {ne_nombre}"
                     cur.execute(
                         """
                         INSERT INTO crm.contactos (lead_id, asesor_id, tipo_contacto, notas, fecha_proxima_accion)
                         VALUES (%s, %s::uuid, 'cambio_estado', %s, %s::timestamptz)
                         """,
-                        (lead_id, current_user.user_id, f"Estado → {ne_nombre} (por Cita)", prox_act),
+                        (lead_id, current_user.user_id, nota_estado, prox_act),
                     )
                     try:
                         from app.services import lead_history_service
@@ -383,7 +391,7 @@ def create_contacto_v2(
                             user=current_user,
                             old_estado_id=prev_estado_id,
                             new_estado_id=data.nuevo_estado_id,
-                            origen="cambio_estado",
+                            origen="cita" if es_cambio_por_cita else "cambio_estado",
                         )
                     except Exception as exc:  # noqa: BLE001
                         logger.debug("[agenda] historial estado create fallo lead=%s: %s", lead_id, exc)

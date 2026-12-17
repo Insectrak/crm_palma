@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { Dialog, DialogHeader, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -6,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Calendar, AlertCircle, Lock, UserCheck, CheckCircle2, Clock, Sparkles, Car } from 'lucide-react'
 import useAuthStore from '@/store/authStore'
 import api from '@/lib/api'
+import { isoToLimaLocalInput, limaLocalToIso, tomorrowLimaLocalInput } from '@/lib/utils'
 
 export const MOTIVOS_PERDIDA_OPCIONES = [
   'Descalificado',
@@ -130,6 +132,7 @@ export default function CambioEstadoModal({
   const [proyectosList, setProyectosList] = useState([])
   const [lotesProyecto, setLotesProyecto] = useState([])
   const [movProyecto, setMovProyecto] = useState('')
+  const [movProyectoOtro, setMovProyectoOtro] = useState(false)
   const [movFechaVisita, setMovFechaVisita] = useState('')
   const [movQuienesVan, setMovQuienesVan] = useState('')
   const [movNumAcomp, setMovNumAcomp] = useState(1)
@@ -157,28 +160,11 @@ export default function CambioEstadoModal({
     setError(null)
     setIsSubmitting(false)
 
-    // Formatear fecha próxima gestión si existe en lead (ISO -> YYYY-MM-DDTHH:mm)
+    // Formatear fecha próxima gestión si existe en lead (ISO -> YYYY-MM-DDTHH:mm en Lima)
     if (lead?.fecha_proxima_gestion) {
-      try {
-        const d = new Date(lead.fecha_proxima_gestion)
-        if (!isNaN(d.getTime())) {
-          const tzOffset = d.getTimezoneOffset() * 60000
-          const localIso = new Date(d.getTime() - tzOffset).toISOString().slice(0, 16)
-          setFechaProximaGestion(localIso)
-        } else {
-          setFechaProximaGestion('')
-        }
-      } catch {
-        setFechaProximaGestion('')
-      }
+      setFechaProximaGestion(isoToLimaLocalInput(lead.fecha_proxima_gestion))
     } else {
-      // Default: sugerir mañana a las 10:00 AM
-      const d = new Date()
-      d.setDate(d.getDate() + 1)
-      d.setHours(10, 0, 0, 0)
-      const tzOffset = d.getTimezoneOffset() * 60000
-      const localIso = new Date(d.getTime() - tzOffset).toISOString().slice(0, 16)
-      setFechaProximaGestion(localIso)
+      setFechaProximaGestion(tomorrowLimaLocalInput(10, 0))
     }
 
     if (lead?.accion_proxima_gestion) {
@@ -217,11 +203,8 @@ export default function CambioEstadoModal({
 
     const proyDef = lead?.ficha_tecnica?.proyecto_interes || lead?.proyecto || ''
     setMovProyecto(proyDef)
-    const dMov = new Date()
-    dMov.setDate(dMov.getDate() + 1)
-    dMov.setHours(10, 0, 0, 0)
-    const movIso = new Date(dMov.getTime() - dMov.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-    setMovFechaVisita(movIso)
+    setMovProyectoOtro(false)
+    setMovFechaVisita(tomorrowLimaLocalInput(10, 0))
     const leadDisplay = lead?.nombre_completo || `${lead?.nombres || ''} ${lead?.apellidos || ''}`.trim() || 'Cliente'
     setMovQuienesVan(`Asesor + ${leadDisplay}`)
     setMovNumAcomp(1)
@@ -272,11 +255,12 @@ export default function CambioEstadoModal({
           costo_lote: costo,
           pct_inicial: Number.isNaN(pct) ? 0 : pct,
           tipo_cierre: tipoCierre || 'Cierre autónomo',
+          ...(lead?.asesor_id ? { asesor_id: lead.asesor_id } : {}),
         },
       }).then(r => setComisionPreview(r.data || null)).catch(() => { })
     }, 250)
     return () => clearTimeout(timer)
-  }, [open, isMatricula, ventaProyecto, ventaCostoLote, ventaPctInicial, tipoCierre])
+  }, [open, isMatricula, ventaProyecto, ventaCostoLote, ventaPctInicial, tipoCierre, lead?.asesor_id])
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault()
@@ -292,7 +276,7 @@ export default function CambioEstadoModal({
         setError('La fecha y hora de próxima gestión es obligatoria para el estado En seguimiento.')
         return
       }
-      payload.fecha_proxima_gestion = new Date(fechaProximaGestion).toISOString()
+      payload.fecha_proxima_gestion = limaLocalToIso(fechaProximaGestion)
     }
 
     // 1b. Validaciones Visita a proyecto (Solicitud de Movilidad)
@@ -301,7 +285,12 @@ export default function CambioEstadoModal({
         setError('Para cambiar a Visita a proyecto debes completar Proyecto/Destino, Fecha, Quiénes van y Punto de recojo.')
         return
       }
-      payload.fecha_proxima_gestion = new Date(movFechaVisita).toISOString()
+      const movIso = limaLocalToIso(movFechaVisita)
+      if (new Date(movIso).getTime() < Date.now() - 5 * 60 * 1000) {
+        setError('No puedes programar una visita con fecha pasada.')
+        return
+      }
+      payload.fecha_proxima_gestion = movIso
       payload.accion_proxima_gestion = `Visita a proyecto ${movProyecto.trim()}`
     }
 
@@ -311,7 +300,7 @@ export default function CambioEstadoModal({
         setError('La fecha y hora programada es obligatoria para el estado Oportunidad futura.')
         return
       }
-      payload.fecha_proxima_gestion = new Date(fechaProximaGestion).toISOString()
+      payload.fecha_proxima_gestion = limaLocalToIso(fechaProximaGestion)
 
       if (!accionOportunidad) {
         setError('Debe seleccionar la acción a realizar en esa fecha.')
@@ -385,7 +374,7 @@ export default function CambioEstadoModal({
         await api.post('/api/movilidad', {
           lead_id: Number(lead.id),
           proyecto: movProyecto.trim(),
-          fecha_visita: movFechaVisita.length === 16 ? `${movFechaVisita}:00` : movFechaVisita,
+          fecha_visita: limaLocalToIso(movFechaVisita),
           punto_recojo: movPuntoRecojo.trim(),
           referencia_recojo: movReferencia.trim() || null,
           num_acompanantes: parseInt(movNumAcomp || '0', 10),
@@ -437,35 +426,85 @@ export default function CambioEstadoModal({
           )}
 
           {/* ═════════════════ FORMULARIO: VISITA A PROYECTO (SOLICITUD DE MOVILIDAD) ═════════════════ */}
-          {isVisitaProyecto && (
+          {isVisitaProyecto && (() => {
+            const proyOpciones = Array.from(new Set(proyectosList.map(p => p.nombre || p).filter(Boolean)))
+            const isKnownProyecto = proyOpciones.includes(movProyecto)
+            return (
             <div className="space-y-3 bg-amber-50/70 border border-amber-200 rounded-xl p-4">
-              <div className="flex items-center gap-2 text-amber-950 font-semibold text-sm">
-                <Car size={16} className="text-amber-700" />
-                <span>Solicitud de Movilidad (Aprobación Supervisora → Leidy)</span>
+              <div className="flex items-center justify-between gap-2 text-amber-950 font-semibold text-sm">
+                <span className="flex items-center gap-2">
+                  <Car size={16} className="text-amber-700" />
+                  <span>Solicitud de Movilidad (Aprobación de Supervisores)</span>
+                </span>
+                <Link
+                  to="/movilidad"
+                  onClick={onClose}
+                  className="text-[11px] font-medium text-indigo-700 hover:underline shrink-0"
+                >
+                  Ir a Movilidad →
+                </Link>
               </div>
               <p className="text-xs text-amber-800">
-                Al guardar, la solicitud pasará primero a tu supervisora y luego a Leidy para asignar chofer, placa y registrar oficialmente la visita.
+                Al guardar, la solicitud pasará primero por tu supervisor y luego se aprobará por jefatura para asignar chofer, placa y registrar oficialmente la visita en Agenda.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <Label className="text-xs font-semibold text-gray-700">Destino / Proyecto <span className="text-red-500">*</span></Label>
-                  <Input
-                    required
-                    list="modal-mov-proyectos"
-                    value={movProyecto}
-                    onChange={(e) => setMovProyecto(e.target.value)}
-                    placeholder="Ej: Illary, Puerto Madero..."
-                    className="mt-1 bg-white h-9 text-sm"
-                  />
-                  <datalist id="modal-mov-proyectos">
-                    {proyectosList.map(p => <option key={p.id || p.nombre} value={p.nombre || p} />)}
-                  </datalist>
+                  <Label htmlFor="modal-mov-proyecto" className="text-xs font-semibold text-gray-700">Destino / Proyecto <span className="text-red-500">*</span></Label>
+                  {!movProyectoOtro && proyOpciones.length > 0 ? (
+                    <select
+                      id="modal-mov-proyecto"
+                      name="mov_proyecto"
+                      required
+                      value={isKnownProyecto ? movProyecto : (movProyecto ? '__custom__' : '')}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        if (val === '__otro__') {
+                          setMovProyectoOtro(true)
+                          setMovProyecto('')
+                        } else if (val !== '__custom__') {
+                          setMovProyecto(val)
+                        }
+                      }}
+                      className="w-full mt-1 h-9 text-sm border border-gray-300 rounded-md px-2 bg-white"
+                    >
+                      <option value="">Selecciona un proyecto…</option>
+                      {!isKnownProyecto && movProyecto && (
+                        <option value="__custom__">{movProyecto}</option>
+                      )}
+                      {proyOpciones.map(p => <option key={p} value={p}>{p}</option>)}
+                      <option value="__otro__">Otro proyecto (especificar)…</option>
+                    </select>
+                  ) : (
+                    <div className="flex gap-1 mt-1">
+                      <Input
+                        id="modal-mov-proyecto"
+                        name="mov_proyecto"
+                        required
+                        value={movProyecto}
+                        onChange={(e) => setMovProyecto(e.target.value)}
+                        placeholder="Ej: Illary, Puerto Madero..."
+                        className="bg-white h-9 text-sm"
+                      />
+                      {proyOpciones.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => { setMovProyectoOtro(false); setMovProyecto(proyOpciones[0] || '') }}
+                          className="px-2 text-[11px] border rounded-md bg-white text-slate-600 hover:bg-slate-50"
+                        >
+                          Lista
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div>
-                  <Label className="text-xs font-semibold text-gray-700">Fecha y hora del viaje <span className="text-red-500">*</span></Label>
+                  <Label htmlFor="modal-mov-fecha" className="text-xs font-semibold text-gray-700">Fecha y hora del viaje <span className="text-red-500">*</span></Label>
                   <Input
+                    id="modal-mov-fecha"
+                    name="mov_fecha_visita"
                     type="datetime-local"
                     required
+                    min={isoToLimaLocalInput(new Date().toISOString())}
                     value={movFechaVisita}
                     onChange={(e) => setMovFechaVisita(e.target.value)}
                     className="mt-1 bg-white h-9 text-sm"
@@ -473,8 +512,10 @@ export default function CambioEstadoModal({
                 </div>
               </div>
               <div>
-                <Label className="text-xs font-semibold text-gray-700">¿Quiénes van? <span className="text-red-500">*</span></Label>
+                <Label htmlFor="modal-mov-quienes" className="text-xs font-semibold text-gray-700">¿Quiénes van? <span className="text-red-500">*</span></Label>
                 <Input
+                  id="modal-mov-quienes"
+                  name="mov_quienes_van"
                   required
                   value={movQuienesVan}
                   onChange={(e) => setMovQuienesVan(e.target.value)}
@@ -484,8 +525,10 @@ export default function CambioEstadoModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <Label className="text-xs font-semibold text-gray-700">Punto de recojo <span className="text-red-500">*</span></Label>
+                  <Label htmlFor="modal-mov-recojo" className="text-xs font-semibold text-gray-700">Punto de recojo <span className="text-red-500">*</span></Label>
                   <Input
+                    id="modal-mov-recojo"
+                    name="mov_punto_recojo"
                     required
                     value={movPuntoRecojo}
                     onChange={(e) => setMovPuntoRecojo(e.target.value)}
@@ -495,8 +538,10 @@ export default function CambioEstadoModal({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <Label className="text-xs font-semibold text-gray-700">Acompañantes</Label>
+                    <Label htmlFor="modal-mov-acomp" className="text-xs font-semibold text-gray-700">Acompañantes</Label>
                     <Input
+                      id="modal-mov-acomp"
+                      name="mov_num_acompanantes"
                       type="number" min={0} max={20}
                       value={movNumAcomp}
                       onChange={(e) => setMovNumAcomp(e.target.value)}
@@ -504,8 +549,10 @@ export default function CambioEstadoModal({
                     />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold text-gray-700">Unidad</Label>
+                    <Label htmlFor="modal-mov-unidad" className="text-xs font-semibold text-gray-700">Unidad</Label>
                     <select
+                      id="modal-mov-unidad"
+                      name="mov_tipo_unidad"
                       value={movTipoUnidad}
                       onChange={(e) => setMovTipoUnidad(e.target.value)}
                       className="w-full mt-1 h-9 text-xs border border-gray-300 rounded-md px-2 bg-white"
@@ -519,13 +566,16 @@ export default function CambioEstadoModal({
                 </div>
               </div>
               <Input
+                id="modal-mov-obs"
+                name="mov_observaciones"
                 value={movObs}
                 onChange={(e) => setMovObs(e.target.value)}
                 placeholder="Observaciones o referencia adicional (opcional)"
                 className="bg-white h-9 text-xs"
               />
             </div>
-          )}
+            )
+          })()}
 
           {/* ═════════════════ FORMULARIO: EN SEGUIMIENTO ═════════════════ */}
           {isSeguimiento && !isVisitaProyecto && (
@@ -683,8 +733,8 @@ export default function CambioEstadoModal({
                 <div className="grid grid-cols-2 gap-2 mt-1.5">
                   <label
                     className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${tipoCierre === 'Cierre autónomo'
-                        ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-sm'
-                        : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                      ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-sm'
+                      : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
                       }`}
                   >
                     <input
@@ -700,8 +750,8 @@ export default function CambioEstadoModal({
 
                   <label
                     className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${tipoCierre === 'Con segunda voz'
-                        ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-sm'
-                        : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                      ? 'bg-emerald-50 border-emerald-400 font-medium text-emerald-900 shadow-sm'
+                      : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
                       }`}
                   >
                     <input
@@ -889,12 +939,18 @@ export default function CambioEstadoModal({
                         Regla: <b>{comisionPreview.regla_label}</b> (
                         {comisionPreview.no_aplica ? 'NO APLICA · 0%' : `${comisionPreview.pct_comision_aplicado}%`})
                       </span>
-                      <span className={`font-bold ${comisionPreview.no_aplica ? 'text-rose-700' : 'text-emerald-700'}`}>
-                        {comisionPreview.no_aplica ? 'NO APLICA' : `Comisión: ${ventaMoneda === 'USD' ? 'US$' : 'S/'} ${Number(comisionPreview.comision_asesor || 0).toLocaleString()}`}
+                      <span className={`font-bold ${comisionPreview.no_aplica ? 'text-rose-700' : (comisionPreview.es_primera_venta_mes ? 'text-amber-700' : 'text-emerald-700')}`}>
+                        {comisionPreview.no_aplica
+                          ? 'NO APLICA'
+                          : comisionPreview.es_primera_venta_mes
+                            ? `1ra venta: ${ventaMoneda === 'USD' ? 'US$' : 'S/'} 0 (regla: ${ventaMoneda === 'USD' ? 'US$' : 'S/'} ${Number(comisionPreview.comision_asesor || 0).toLocaleString()})`
+                            : `Comisión: ${ventaMoneda === 'USD' ? 'US$' : 'S/'} ${Number(comisionPreview.comision_asesor || 0).toLocaleString()}`}
                       </span>
                     </div>
                     <div className="text-[10px] text-slate-500">
-                      Se comisiona a partir de la segunda venta del mes según cuadro vigente.
+                      {comisionPreview.es_primera_venta_mes
+                        ? 'Esta es la 1ra venta del asesor en el mes (no comisiona asesor; se comisiona a partir de la 2da venta).'
+                        : 'Se comisiona a partir de la segunda venta del mes según cuadro vigente.'}
                     </div>
                   </div>
                 )}

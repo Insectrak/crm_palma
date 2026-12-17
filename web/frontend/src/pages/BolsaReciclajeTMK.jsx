@@ -1206,7 +1206,7 @@ export default function BolsaReciclajeTMK() {
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs space-y-1">
                 <div className="font-bold text-slate-800">{singleReassignTarget.nombre_completo || 'Sin nombre'}</div>
                 <div className="text-slate-500 font-mono">Tel: {singleReassignTarget.telefono || '—'} · ID #{singleReassignTarget.id}</div>
-                <div className="text-slate-400">Último Asesor: <span className="font-semibold text-slate-600">{singleReassignTarget.asesor_actual || 'Sin asignar'}</span></div>
+                <div className="text-slate-400">Último Asesor: <span className="font-semibold text-slate-600">{singleReassignTarget.asesor_actual || singleReassignTarget.ultimo_asesor_nombre || singleReassignTarget.previous_asesor_nombre || 'Sin asignar'}</span></div>
               </div>
 
               {/* Selector de Asesor Destino */}

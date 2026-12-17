@@ -48,7 +48,7 @@ const TABS = [
   { id: 'equipos', group: 'equipo', label: 'Equipos', icon: UserCheck, roles: ['admin', 'supervisor'], description: 'Agrupación de asesores bajo cada supervisor.' },
   { id: 'panel_jefatura', group: 'equipo', label: 'Acceso Panel Jefatura', icon: LayoutDashboard, roles: ['admin'], description: 'Designa qué supervisores individuales tienen acceso al Panel de Control de Jefatura y Supervisión.' },
   // Pipeline
-  { id: 'estados', group: 'pipeline', label: 'Estados', icon: Tag, roles: ['admin', 'supervisor'], description: 'Estados configurables del ciclo de venta.' },
+  { id: 'estados', group: 'pipeline', label: 'Estados y subestados', icon: Tag, roles: ['admin', 'supervisor'], description: 'Estados configurables del ciclo de venta y subestados por etapa.' },
   { id: 'automatizaciones', group: 'pipeline', label: 'Automatización de estados', icon: Zap, roles: ['admin'], description: 'Reglas automáticas de cambio de estado por llamadas, WhatsApp o tiempo transcurrido.' },
   { id: 'chocolateo', group: 'pipeline', label: 'Reglamento Automático de estados', icon: RefreshCw, roles: ['admin'], description: 'Retiro y reasignación automática tras X días (ej. 30 días / 1 mes) en "No contestó", conservando el historial.' },
   { id: 'calidad', group: 'pipeline', label: 'Calidad', icon: Thermometer, roles: ['admin'], description: 'Clasificación de calidad de los leads.' },
@@ -140,13 +140,72 @@ function EstadosManager({
   // Campanas, Calidad, Tipos-contacto). Backend: POST /api/estados/reorder.
   const [dragIndex, setDragIndex] = useState(null)
   const [dragOverIndex, setDragOverIndex] = useState(null)
+  const supportsSubestados = baseEndpoint === '/api/estados'
+  const [subestados, setSubestados] = useState([])
+  const [expandedSubEstadoId, setExpandedSubEstadoId] = useState(null)
+  const [newSubNombre, setNewSubNombre] = useState('')
+  const [editingSubId, setEditingSubId] = useState(null)
+  const [editingSubNombre, setEditingSubNombre] = useState('')
 
   const load = () => {
     setLoading(true)
-    api.get(baseEndpoint)
-      .then(r => setEstados(r.data || []))
+    Promise.all([
+      api.get(baseEndpoint),
+      supportsSubestados ? api.get('/api/subestados').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+    ])
+      .then(([r, sr]) => {
+        setEstados(r.data || [])
+        if (supportsSubestados) setSubestados(sr.data || [])
+      })
       .catch(() => { })
       .finally(() => setLoading(false))
+  }
+
+  const handleCreateSubestado = async (estadoId) => {
+    const clean = newSubNombre.trim()
+    if (!clean) return
+    setSaving(true)
+    try {
+      const orden = subestados.filter(s => s.estado_id === estadoId).length + 1
+      const r = await api.post('/api/subestados', { estado_id: estadoId, nombre: clean, orden })
+      setSubestados(prev => [...prev.filter(s => s.id !== r.data.id), r.data])
+      setNewSubNombre('')
+      setMsg({ ok: true, text: 'Subestado guardado.' })
+    } catch (err) {
+      setMsg({ ok: false, text: err.response?.data?.detail || 'Error al crear subestado.' })
+    } finally {
+      setSaving(false)
+      setTimeout(() => setMsg(null), 3000)
+    }
+  }
+
+  const handleRenameSubestado = async (subId) => {
+    const clean = editingSubNombre.trim()
+    if (!clean) return
+    setSaving(true)
+    try {
+      const r = await api.patch(`/api/subestados/${subId}`, { nombre: clean })
+      setSubestados(prev => prev.map(s => s.id === subId ? { ...s, nombre: r.data.nombre } : s))
+      setEditingSubId(null)
+      setMsg({ ok: true, text: 'Subestado actualizado.' })
+    } catch (err) {
+      setMsg({ ok: false, text: err.response?.data?.detail || 'Error al actualizar subestado.' })
+    } finally {
+      setSaving(false)
+      setTimeout(() => setMsg(null), 3000)
+    }
+  }
+
+  const handleDeleteSubestado = async (subId) => {
+    try {
+      await api.delete(`/api/subestados/${subId}`)
+      setSubestados(prev => prev.filter(s => s.id !== subId))
+      setMsg({ ok: true, text: 'Subestado eliminado.' })
+    } catch (err) {
+      setMsg({ ok: false, text: err.response?.data?.detail || 'Error al eliminar subestado.' })
+    } finally {
+      setTimeout(() => setMsg(null), 3000)
+    }
   }
 
   useEffect(() => { load() }, [])
@@ -290,9 +349,12 @@ function EstadosManager({
 
       {/* Lista de estados — drag & drop (V041.7) para reordenar */}
       <div className="border border-gray-100 rounded-xl overflow-hidden divide-y divide-gray-50">
-        {estados.map((e, index) => (
+        {estados.map((e, index) => {
+          const subsForEstado = supportsSubestados ? subestados.filter(s => s.estado_id === e.id) : []
+          const isExpanded = supportsSubestados && expandedSubEstadoId === e.id
+          return (
+          <div key={e.id}>
           <div
-            key={e.id}
             draggable={editingId !== e.id}
             onDragStart={(ev) => handleDragStart(ev, index)}
             onDragOver={(ev) => handleDragOver(ev, index)}
@@ -314,12 +376,14 @@ function EstadosManager({
               <>
                 <input
                   type="color"
+                  aria-label="Color del estado"
                   value={editForm.color_hex}
                   onChange={ev => setEditForm(p => ({ ...p, color_hex: ev.target.value }))}
                   className="w-8 h-8 rounded-lg cursor-pointer border border-gray-200"
                 />
                 <input
                   type="text"
+                  aria-label="Nombre del estado"
                   value={editForm.nombre}
                   onChange={ev => setEditForm(p => ({ ...p, nombre: ev.target.value }))}
                   onKeyDown={ev => ev.key === 'Enter' && saveEdit(e.id)}
@@ -344,17 +408,103 @@ function EstadosManager({
                 </span>
                 <span className="text-xs text-gray-400 ml-1">orden {e.orden}</span>
                 <div className="ml-auto flex items-center gap-1">
-                  <button onClick={() => startEdit(e)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600">
+                  {supportsSubestados && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpandedSubEstadoId(isExpanded ? null : e.id)
+                        setNewSubNombre('')
+                        setEditingSubId(null)
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium border transition-colors ${isExpanded ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'border-gray-200 text-gray-600 hover:bg-gray-100'}`}
+                    >
+                      {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      Subestados ({subsForEstado.length})
+                    </button>
+                  )}
+                  <button onClick={() => startEdit(e)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600" aria-label={`Editar ${e.nombre}`}>
                     <Pencil size={13} />
                   </button>
-                  <button onClick={() => handleDelete(e.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500">
+                  <button onClick={() => handleDelete(e.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500" aria-label={`Eliminar ${e.nombre}`}>
                     <Trash2 size={13} />
                   </button>
                 </div>
               </>
             )}
           </div>
-        ))}
+          {isExpanded && (
+            <div className="bg-slate-50/80 border-t border-gray-100 px-6 py-3 space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Subestados de {e.nombre}
+              </div>
+              {subsForEstado.length === 0 ? (
+                <p className="text-xs text-slate-400">Sin subestados configurados para este estado.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {subsForEstado.map(sub => (
+                    <div key={sub.id} className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs">
+                      {editingSubId === sub.id ? (
+                        <>
+                          <input
+                            type="text"
+                            aria-label="Nombre del subestado"
+                            value={editingSubNombre}
+                            onChange={ev => setEditingSubNombre(ev.target.value)}
+                            onKeyDown={ev => ev.key === 'Enter' && handleRenameSubestado(sub.id)}
+                            className="flex-1 border border-slate-300 rounded px-2 py-1 text-xs"
+                            autoFocus
+                          />
+                          <button type="button" onClick={() => handleRenameSubestado(sub.id)} className="p-1 text-emerald-600 hover:bg-emerald-50 rounded">
+                            <Check size={12} />
+                          </button>
+                          <button type="button" onClick={() => setEditingSubId(null)} className="p-1 text-slate-400 hover:bg-slate-100 rounded">
+                            <XIcon size={12} />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="flex-1 font-medium text-slate-700">{sub.nombre}</span>
+                          <button
+                            type="button"
+                            onClick={() => { setEditingSubId(sub.id); setEditingSubNombre(sub.nombre) }}
+                            className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded"
+                            aria-label={`Editar subestado ${sub.nombre}`}
+                          >
+                            <Pencil size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSubestado(sub.id)}
+                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                            aria-label={`Eliminar subestado ${sub.nombre}`}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  aria-label={`Nuevo subestado para ${e.nombre}`}
+                  value={newSubNombre}
+                  onChange={ev => setNewSubNombre(ev.target.value)}
+                  onKeyDown={ev => ev.key === 'Enter' && handleCreateSubestado(e.id)}
+                  placeholder="Nuevo subestado…"
+                  className="flex-1 text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <Button type="button" size="sm" onClick={() => handleCreateSubestado(e.id)} disabled={saving || !newSubNombre.trim()} className="h-7 text-xs">
+                  <Plus size={12} className="mr-1" /> Agregar
+                </Button>
+              </div>
+            </div>
+          )}
+          </div>
+          )
+        })}
       </div>
 
       <ConfirmDialog

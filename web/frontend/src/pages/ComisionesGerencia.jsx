@@ -411,7 +411,15 @@ export default function ComisionesGerencia() {
                         variant="outline"
                         className="h-7 px-2"
                         onClick={() => {
-                          setReglaForm({ ...rg, notas: rg.notas || '' })
+                          setReglaForm({
+                            ...rg,
+                            inicial_desde_pct: Number(Number(rg.inicial_desde_pct ?? 0).toFixed(2)),
+                            inicial_hasta_pct: Number(Number(rg.inicial_hasta_pct ?? 100).toFixed(2)),
+                            pct_comision_asesor: Number(Number(rg.pct_comision_asesor ?? 0).toFixed(3)),
+                            pct_comision_segunda_voz: Number(Number(rg.pct_comision_segunda_voz ?? 0).toFixed(3)),
+                            pct_comision_supervisor: Number(Number(rg.pct_comision_supervisor ?? 0).toFixed(3)),
+                            notas: rg.notas || '',
+                          })
                           setReglaModal(true)
                         }}
                       >

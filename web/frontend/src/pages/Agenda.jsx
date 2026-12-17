@@ -9,7 +9,7 @@
  */
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { ChevronLeft, ChevronRight, Calendar, Clock, Phone, User, X, Filter, Plus, Video, ExternalLink, Sparkles } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn, formatLimaDateParts } from '@/lib/utils'
 import api from '@/lib/api'
 import useAuthStore from '@/store/authStore'
 import { hasPermission } from '@/lib/permissions'
@@ -57,17 +57,11 @@ function getColor(tipo) {
     return PALETTE[hash % PALETTE.length]
 }
 
-/** Formatea "2026-04-06T12:23:00" a "12:23" (24h, sin am/pm). */
+/** Formatea timestamp a "HH:MM" en America/Lima (24h, sin am/pm). */
 function formatHora(iso) {
     if (!iso) return null
-    try {
-        const m = String(iso).match(/\d{4}-\d{2}-\d{2}[ T](\d{2}):(\d{2})/)
-        if (m) return `${m[1]}:${m[2]}`
-        return new Date(iso).toLocaleTimeString('es-PE', {
-            timeZone: 'America/Lima',
-            hour: '2-digit', minute: '2-digit', hour12: false,
-        })
-    } catch { return null }
+    const parts = formatLimaDateParts(iso)
+    return parts ? parts.time : null
 }
 
 /** Devuelve la fecha actual en zona horaria Lima como { year, month, day, iso } */

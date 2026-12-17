@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatDate, formatDateTime, getStatusColor } from '@/lib/utils'
+import { formatDate, formatDateTime, getStatusColor, limaLocalToIso, isoToLimaLocalInput, formatLimaDateParts } from '@/lib/utils'
 
 
 describe('formatDate', () => {
@@ -67,5 +67,26 @@ describe('getStatusColor', () => {
 
   it('maneja null sin error', () => {
     expect(getStatusColor(null)).toContain('gray')
+  })
+})
+
+
+describe('helpers America/Lima', () => {
+  it('limaLocalToIso adjunta offset -05:00 sin usar zona del navegador', () => {
+    expect(limaLocalToIso('2026-12-16T10:00')).toBe('2026-12-16T10:00:00-05:00')
+    expect(limaLocalToIso('2026-12-16T10:00:00')).toBe('2026-12-16T10:00:00-05:00')
+    expect(limaLocalToIso('2026-12-16T15:00:00Z')).toBe('2026-12-16T15:00:00Z')
+  })
+
+  it('isoToLimaLocalInput convierte UTC y Postgres +00 a hora Lima', () => {
+    expect(isoToLimaLocalInput('2026-12-16T15:00:00Z')).toBe('2026-12-16T10:00')
+    expect(isoToLimaLocalInput('2026-12-16 15:00:00+00')).toBe('2026-12-16T10:00')
+    expect(isoToLimaLocalInput('2026-12-16T10:00:00-05:00')).toBe('2026-12-16T10:00')
+  })
+
+  it('formatLimaDateParts formatea consistentemente en America/Lima', () => {
+    expect(formatLimaDateParts('2026-12-16T15:00:00.000Z')).toEqual({ date: '16/12/26', time: '10:00' })
+    expect(formatLimaDateParts('2026-12-16 10:00:00-05')).toEqual({ date: '16/12/26', time: '10:00' })
+    expect(formatLimaDateParts('2026-12-16T10:00:00')).toEqual({ date: '16/12/26', time: '10:00' })
   })
 })

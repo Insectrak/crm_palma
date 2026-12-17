@@ -28,6 +28,7 @@ import {
   Check, Copy, ExternalLink, Clock, Sparkles,
 } from 'lucide-react'
 import api from '@/lib/api'
+import { limaLocalToIso } from '@/lib/utils'
 import CambioEstadoModal, { requiresFormularioEspecifico } from '@/components/leads/CambioEstadoModal'
 
 const MESES_ES = [
@@ -112,7 +113,7 @@ function isoToDateTime(iso) {
 
 function dateTimeToIso(date, time) {
   if (!date || !time) return null
-  return `${date}T${time}:00`
+  return limaLocalToIso(`${date}T${time}`)
 }
 
 export default function CitaActionSheet({

@@ -93,3 +93,116 @@ export function getTodayDateString() {
   }
 }
 
+/**
+ * Normaliza un timestamp ISO o de Postgres ('2026-12-16 14:00:00+00' / sin TZ) a Date.
+ * Si no trae zona horaria, se asume America/Lima (-05:00).
+ */
+export function parseLimaDate(iso) {
+  if (!iso) return null
+  const s = String(iso).trim()
+  if (!s) return null
+  let norm = s.replace(' ', 'T')
+  const hasTz = /[Zz]$|[+-]\d{2}(:\d{2})?$/.test(norm)
+  if (hasTz) {
+    norm = norm.replace(/([+-]\d{2})$/, '$1:00')
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(norm)) {
+    norm = `${norm}-05:00`
+  } else if (/^\d{4}-\d{2}-\d{2}$/.test(norm)) {
+    norm = `${norm}T12:00:00-05:00`
+  }
+  const d = new Date(norm)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+/**
+ * Convierte el valor de un input `datetime-local` ('YYYY-MM-DDTHH:mm') a ISO con offset Lima (-05:00).
+ */
+export function limaLocalToIso(localValue) {
+  if (!localValue) return null
+  const s = String(localValue).trim()
+  if (!s) return null
+  if (/[Zz]$|[+-]\d{2}(:\d{2})?$/.test(s)) return s
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) return `${s}:00-05:00`
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(s)) return `${s}-05:00`
+  return s
+}
+
+/**
+ * Convierte cualquier timestamp ISO a 'YYYY-MM-DDTHH:mm' en zona horaria America/Lima.
+ */
+export function isoToLimaLocalInput(iso) {
+  const d = parseLimaDate(iso)
+  if (!d) return ''
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Lima',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(d)
+    const map = Object.fromEntries(parts.filter(p => p.type !== 'literal').map(p => [p.type, p.value]))
+    const hr = map.hour === '24' ? '00' : map.hour
+    return `${map.year}-${map.month}-${map.day}T${hr}:${map.minute}`
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Retorna mañana a la hora indicada en formato 'YYYY-MM-DDTHH:mm' (America/Lima).
+ */
+export function tomorrowLimaLocalInput(hour = 10, minute = 0) {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  const datePart = tomorrow.toLocaleString('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+  return `${datePart}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
+/**
+ * Formatea un timestamp en zona horaria America/Lima (es-PE).
+ */
+export function formatLimaDateTime(iso, options = {}) {
+  const d = parseLimaDate(iso)
+  if (!d) return '—'
+  return d.toLocaleString('es-PE', {
+    timeZone: 'America/Lima',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...options,
+  })
+}
+
+/**
+ * Retorna { date: 'DD/MM/YY', time: 'HH:MM' } en zona horaria America/Lima.
+ */
+export function formatLimaDateParts(iso) {
+  const d = parseLimaDate(iso)
+  if (!d) return null
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'America/Lima',
+      day: '2-digit',
+      month: '2-digit',
+      year: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(d)
+    const map = Object.fromEntries(parts.filter(p => p.type !== 'literal').map(p => [p.type, p.value]))
+    const hr = map.hour === '24' ? '00' : map.hour
+    return { date: `${map.day}/${map.month}/${map.year}`, time: `${hr}:${map.minute}` }
+  } catch {
+    return null
+  }
+}
+

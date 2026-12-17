@@ -21,6 +21,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { X, Search, Calendar, Loader2, Check, Video } from 'lucide-react'
 import api from '@/lib/api'
+import { limaLocalToIso } from '@/lib/utils'
 
 function nextRoundHour() {
   const now = new Date()
@@ -107,10 +108,10 @@ export default function NuevaCitaModal({
       return
     }
     if (isProyecto && (!movPuntoRecojo.trim() || !movProyecto.trim())) {
-      setError('Para Visita al proyecto debes ingresar el Proyecto y Punto de recojo (Control de Movilidad - Lady).')
+      setError('Para Visita al proyecto debes ingresar el Proyecto y Punto de recojo (Control de Movilidad - Leidy).')
       return
     }
-    const fechaCita = `${date}T${time}:00`
+    const fechaCita = limaLocalToIso(`${date}T${time}`)
     // Validacion: no agendar en el pasado (tolerancia 5 min).
     if (new Date(fechaCita).getTime() < Date.now() - 5 * 60 * 1000) {
       setError('No puedes agendar en una fecha pasada.')
@@ -134,6 +135,7 @@ export default function NuevaCitaModal({
           fecha_visita: fechaCita,
           punto_recojo: movPuntoRecojo.trim(),
           num_acompanantes: parseInt(movAcompanantes || '1', 10),
+          quienes_van: `Asesor + ${lead.nombres ? `${lead.nombres} ${lead.apellidos || ''}`.trim() : 'Cliente'}`,
           cliente_nombre: lead.nombres ? `${lead.nombres} ${lead.apellidos || ''}`.trim() : `Lead #${lead.id}`,
           cliente_telefono: lead.telefono || null,
         }).catch(() => {})
@@ -277,7 +279,7 @@ export default function NuevaCitaModal({
 
           {isProyecto && (
             <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 space-y-2 animate-in fade-in duration-150">
-              <div className="text-xs font-bold text-amber-900">Control de Movilidad — Formato Lady (Obligatorio)</div>
+              <div className="text-xs font-bold text-amber-900">Control de Movilidad — Aprobación de Supervisores (Obligatorio)</div>
               <input
                 type="text"
                 required={isProyecto}

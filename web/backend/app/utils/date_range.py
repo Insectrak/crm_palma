@@ -99,3 +99,33 @@ def parse_date_range(
         end_d = today_lima
 
     return DateRange(start_d, end_d)
+
+
+def normalize_lima_timestamp(raw: str | None) -> str | None:
+    """Normaliza un timestamp ISO asumiendo America/Lima (-05:00) si viene sin zona horaria."""
+    if not raw or not str(raw).strip():
+        return None
+    s = str(raw).strip().replace(" ", "T")
+    try:
+        norm = s[:-1] + "+00:00" if s.endswith("Z") else s
+        dt = datetime.fromisoformat(norm)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=_LIMA_TZ)
+        return dt.isoformat()
+    except Exception:
+        return str(raw).strip()
+
+
+def format_lima_short(raw: str | None) -> str:
+    """Formatea un timestamp ISO a DD/MM/YYYY HH:MM en zona America/Lima (-05:00)."""
+    if not raw or not str(raw).strip():
+        return ""
+    s = str(raw).strip().replace(" ", "T")
+    try:
+        norm = s[:-1] + "+00:00" if s.endswith("Z") else s
+        dt = datetime.fromisoformat(norm)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=_LIMA_TZ)
+        return dt.astimezone(_LIMA_TZ).strftime("%d/%m/%Y %H:%M")
+    except Exception:
+        return str(raw).strip()
