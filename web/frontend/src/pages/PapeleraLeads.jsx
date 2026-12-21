@@ -64,11 +64,26 @@ export default function PapeleraLeads() {
   const [restoreModal, setRestoreModal] = useState(null) // null | { ids: number[], isBulk?: boolean }
   const [bulkEstadoModal, setBulkEstadoModal] = useState(null) // null | { ids: number[] }
   const [targetEstadoId, setTargetEstadoId] = useState('')
+  const [targetAsesorId, setTargetAsesorId] = useState('')
+  const [asesores, setAsesores] = useState([])
   const [isProcessing, setIsProcessing] = useState(false)
 
-  // Cargar catálogos
+  // Cargar catálogos y asesores disponibles para asignación al restaurar
   useEffect(() => {
     loadCatalogs()
+    api.get('/auth/users')
+      .then(res => {
+        const list = (res.data || [])
+          .filter(u => u.is_active !== false && ['asesor', 'supervisor', 'admin'].includes(u.role))
+          .map(u => ({
+            id: u.id,
+            nombre: [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || u.email,
+            role: u.role,
+          }))
+          .sort((a, b) => a.nombre.localeCompare(b.nombre))
+        setAsesores(list)
+      })
+      .catch(() => { })
   }, [loadCatalogs])
 
   // Cargar estadísticas
@@ -158,9 +173,11 @@ export default function PapeleraLeads() {
       const res = await api.post('/api/leads-inactivos/restaurar', {
         ids: restoreModal.ids,
         nuevo_estado_id: targetEstadoId ? Number(targetEstadoId) : null,
+        asesor_id: targetAsesorId || null,
       })
       setRestoreModal(null)
       setTargetEstadoId('')
+      setTargetAsesorId('')
       setSelectedIds(new Set())
       setInfoDialog({
         variant: 'success',
@@ -715,37 +732,57 @@ export default function PapeleraLeads() {
                   Restaurar {restoreModal.ids.length === 1 ? 'Lead' : `${restoreModal.ids.length} Leads`}
                 </h3>
                 <p className="text-xs text-gray-500">
-                  El lead volverá a estar activo y visible en el panel principal
+                  El lead pasará a estar activo dentro de la pestaña Leads Recuperados
                 </p>
               </div>
             </div>
 
-            <div className="space-y-2 py-1">
-              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Estado destino al reactivar (opcional):
-              </label>
-              <select
-                value={targetEstadoId}
-                onChange={(e) => setTargetEstadoId(e.target.value)}
-                className="w-full h-9 rounded-md border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs text-gray-800 dark:text-gray-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-              >
-                <option value="">Mantener estado original del lead</option>
-                {estados.map(e => (
-                  <option key={e.id} value={e.id}>
-                    {e.nombre}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[11px] text-gray-400">
-                Si no seleccionas un nuevo estado, conservará el que tenía al momento de ser inactivado.
-              </p>
+            <div className="space-y-3 py-1">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                  Asignar a asesor (opcional):
+                </label>
+                <select
+                  value={targetAsesorId}
+                  onChange={(e) => setTargetAsesorId(e.target.value)}
+                  className="w-full h-9 rounded-md border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs text-gray-800 dark:text-gray-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="">Conservar asesor / cola actual</option>
+                  {asesores.map(a => (
+                    <option key={a.id} value={a.id}>
+                      {a.nombre} ({a.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                  Estado destino al reactivar (opcional):
+                </label>
+                <select
+                  value={targetEstadoId}
+                  onChange={(e) => setTargetEstadoId(e.target.value)}
+                  className="w-full h-9 rounded-md border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs text-gray-800 dark:text-gray-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="">Mantener estado original del lead</option>
+                  {estados.map(e => (
+                    <option key={e.id} value={e.id}>
+                      {e.nombre}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-gray-400">
+                  Si no seleccionas un nuevo estado, conservará el que tenía al momento de ser inactivado.
+                </p>
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-gray-100 dark:border-slate-800">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => { setRestoreModal(null); setTargetEstadoId('') }}
+                onClick={() => { setRestoreModal(null); setTargetEstadoId(''); setTargetAsesorId('') }}
                 disabled={isProcessing}
               >
                 Cancelar

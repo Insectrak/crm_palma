@@ -648,8 +648,182 @@ def exportar_leads(
 
 
 # ---------------------------------------------------------------------------
+# Indicadores de cartera regular vs Leads Recuperados (V143)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/recuperados/resumen")
+def resumen_leads_recuperados(
+    origen_recuperacion: Optional[str] = Query(None),
+    asesor_id: Optional[str] = Query(None),
+    current_user: TokenData = Depends(get_current_user),
+):
+    """Devuelve conteos separados de cartera regular vs Leads Recuperados
+    (TMK, Históricos y Datos Inactivos) y métricas operacionales de recuperación."""
+    role_clause, role_params = role_filter(current_user)
+    extra_clauses = []
+    extra_params = []
+
+    if asesor_id and (current_user.role in (Role.ADMIN, Role.SUPERVISOR) or getattr(current_user, "role_id", None) is not None):
+        extra_clauses.append("l.asesor_id = %s::uuid")
+        extra_params.append(asesor_id)
+
+    orig_norm = (origen_recuperacion or "").strip().lower()
+    if orig_norm in ("bolsa_tmk", "bolsa_historicos", "bolsa_inactivos"):
+        rec_extra_sql = " AND l.origen_recuperacion = %s"
+        rec_extra_params = [orig_norm]
+    else:
+        rec_extra_sql = ""
+        rec_extra_params = []
+
+    base_where = f"l.activo = TRUE AND l.merged_into IS NULL AND ({role_clause})"
+    if extra_clauses:
+        base_where += " AND " + " AND ".join(extra_clauses)
+
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # 1. Conteos globales de segmentación (respetando rol y filtro de asesor si aplica)
+            cur.execute(
+                f"""
+                SELECT
+                    COUNT(*) FILTER (
+                        WHERE COALESCE(l.es_recuperado, FALSE) = FALSE
+                           OR COALESCE(l.promovido_a_cartera, FALSE) = TRUE
+                    ) AS total_regulares,
+                    COUNT(*) FILTER (
+                        WHERE COALESCE(l.es_recuperado, FALSE) = TRUE
+                          AND COALESCE(l.promovido_a_cartera, FALSE) = FALSE
+                    ) AS total_recuperados,
+                    COUNT(*) FILTER (
+                        WHERE l.es_recuperado = TRUE
+                          AND COALESCE(l.promovido_a_cartera, FALSE) = FALSE
+                          AND l.origen_recuperacion = 'bolsa_tmk'
+                    ) AS bolsa_tmk,
+                    COUNT(*) FILTER (
+                        WHERE l.es_recuperado = TRUE
+                          AND COALESCE(l.promovido_a_cartera, FALSE) = FALSE
+                          AND l.origen_recuperacion = 'bolsa_historicos'
+                    ) AS bolsa_historicos,
+                    COUNT(*) FILTER (
+                        WHERE l.es_recuperado = TRUE
+                          AND COALESCE(l.promovido_a_cartera, FALSE) = FALSE
+                          AND l.origen_recuperacion = 'bolsa_inactivos'
+                    ) AS bolsa_inactivos
+                FROM crm.leads l
+                WHERE {base_where}
+                """,
+                role_params + extra_params,
+            )
+            seg_row = dict(cur.fetchone() or {})
+
+            # 2. Métricas de gestión, graduación a Leads y conversión sobre cohorte recuperada
+            cur.execute(
+                f"""
+                SELECT
+                    COUNT(*) AS total_filtrados,
+                    COUNT(*) FILTER (WHERE COALESCE(l.promovido_a_cartera, FALSE) = FALSE) AS pendientes_bandeja,
+                    COUNT(*) FILTER (WHERE COALESCE(l.promovido_a_cartera, FALSE) = TRUE) AS promovidos_cartera,
+                    COUNT(*) FILTER (
+                        WHERE EXISTS (
+                            SELECT 1 FROM crm.contactos c
+                            WHERE c.lead_id = l.id
+                              AND c.tipo_contacto NOT IN ('cambio_estado', 'cambio_fuente', 'sistema', 'reasignacion')
+                              AND (l.fecha_recuperacion IS NULL OR c.created_at >= l.fecha_recuperacion - INTERVAL '1 minute')
+                        )
+                        OR EXISTS (
+                            SELECT 1 FROM crm.llamadas ll
+                            WHERE ll.lead_id = l.id
+                              AND (l.fecha_recuperacion IS NULL OR ll.fecha_llamada >= l.fecha_recuperacion - INTERVAL '1 minute')
+                        )
+                    ) AS gestionados,
+                    COUNT(*) FILTER (
+                        WHERE COALESCE(l.promovido_a_cartera, FALSE) = FALSE
+                          AND NOT EXISTS (
+                              SELECT 1 FROM crm.contactos c
+                              WHERE c.lead_id = l.id
+                                AND c.tipo_contacto NOT IN ('cambio_estado', 'cambio_fuente', 'sistema', 'reasignacion')
+                                AND (l.fecha_recuperacion IS NULL OR c.created_at >= l.fecha_recuperacion - INTERVAL '1 minute')
+                          )
+                          AND NOT EXISTS (
+                              SELECT 1 FROM crm.llamadas ll
+                              WHERE ll.lead_id = l.id
+                                AND (l.fecha_recuperacion IS NULL OR ll.fecha_llamada >= l.fecha_recuperacion - INTERVAL '1 minute')
+                          )
+                    ) AS sin_gestionar,
+                    COUNT(*) FILTER (
+                        WHERE e.nombre ILIKE '%%visita%%'
+                           OR e.nombre ILIKE '%%cita%%'
+                           OR TRANSLATE(LOWER(TRIM(COALESCE(e.nombre, ''))), 'áéíóúüñ', 'aeiouun') IN ('en negociacion', 'seguimiento', 'calificado')
+                    ) AS en_gestion_avanzada,
+                    COUNT(*) FILTER (
+                        WHERE e.nombre ILIKE '%%matr%%'
+                           OR e.nombre ILIKE '%%ganad%%'
+                           OR e.nombre ILIKE '%%cierr%%'
+                           OR e.nombre ILIKE '%%venta concretad%%'
+                           OR e.nombre ILIKE '%%separac%%'
+                           OR e.nombre ILIKE '%%reserv%%'
+                    ) AS ganados,
+                    COUNT(*) FILTER (
+                        WHERE e.nombre ILIKE '%%perdid%%'
+                           OR e.nombre ILIKE '%%desist%%'
+                           OR e.nombre = 'No interesado'
+                    ) AS perdidos
+                FROM crm.leads l
+                LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
+                WHERE {base_where}
+                  AND COALESCE(l.es_recuperado, FALSE) = TRUE
+                  {rec_extra_sql}
+                """,
+                role_params + extra_params + rec_extra_params,
+            )
+            kpi_row = dict(cur.fetchone() or {})
+            from app.services.recovered_leads_service import get_recuperados_retencion_config
+            retencion_cfg = get_recuperados_retencion_config(cur)
+
+    total_rec_filtrado = int(kpi_row.get("total_filtrados") or 0)
+    gestionados = int(kpi_row.get("gestionados") or 0)
+    promovidos = int(kpi_row.get("promovidos_cartera") or 0)
+    ganados = int(kpi_row.get("ganados") or 0)
+
+    return {
+        "total_regulares": int(seg_row.get("total_regulares") or 0),
+        "total_recuperados": int(seg_row.get("total_recuperados") or 0),
+        "por_origen": {
+            "bolsa_tmk": int(seg_row.get("bolsa_tmk") or 0),
+            "bolsa_historicos": int(seg_row.get("bolsa_historicos") or 0),
+            "bolsa_inactivos": int(seg_row.get("bolsa_inactivos") or 0),
+        },
+        "total_filtrados": total_rec_filtrado,
+        "pendientes_bandeja": int(kpi_row.get("pendientes_bandeja") or 0),
+        "promovidos_cartera": promovidos,
+        "gestionados": gestionados,
+        "sin_gestionar": int(kpi_row.get("sin_gestionar") or 0),
+        "en_gestion_avanzada": int(kpi_row.get("en_gestion_avanzada") or 0),
+        "ganados": ganados,
+        "perdidos": int(kpi_row.get("perdidos") or 0),
+        "tasa_gestion_pct": round(100.0 * gestionados / total_rec_filtrado, 1) if total_rec_filtrado > 0 else 0.0,
+        "tasa_promocion_pct": round(100.0 * promovidos / total_rec_filtrado, 1) if total_rec_filtrado > 0 else 0.0,
+        "tasa_conversion_pct": round(100.0 * ganados / total_rec_filtrado, 1) if total_rec_filtrado > 0 else 0.0,
+        "retencion_regla": {
+            "enabled": bool(retencion_cfg.get("enabled", True)),
+            "valor_tiempo": int(retencion_cfg.get("valor_tiempo") or 3),
+            "unidad_tiempo": retencion_cfg.get("unidad_tiempo") or "meses",
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
 # Chequear duplicado on-blur (antes de /{lead_id} para evitar 422)
 # ---------------------------------------------------------------------------
+
+
+@router.get("/next-wa-dummy")
+def preview_next_wa_dummy(current_user: TokenData = Depends(require_admin)):
+    """Retorna el siguiente identificador dummy disponible (WA1, WA2, ...) para leads
+    de WhatsApp con privacidad activada donde no es visible el número."""
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            return {"codigo": _generate_next_wa_dummy(cur, lock=False)}
 
 
 @router.get("/check-duplicate")
@@ -677,29 +851,51 @@ def check_duplicate(
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             if telefono:
                 tel = telefono.strip()
-                cur.execute(
-                    f"""
-                    SELECT
-                        l.id, l.nombres, l.apellidos, l.telefono, l.email,
-                        l.asesor_id::text AS asesor_id,
-                        (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
-                         FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
-                        e.nombre AS estado_nombre,
-                        l.created_at::text AS created_at
-                    FROM crm.leads l
-                    LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
-                    WHERE RIGHT(REGEXP_REPLACE(COALESCE(l.telefono, ''), '\\D', '', 'g'), 9)
-                        = RIGHT(REGEXP_REPLACE(%s, '\\D', '', 'g'), 9)
-                      AND LENGTH(REGEXP_REPLACE(COALESCE(l.telefono, ''), '\\D', '', 'g')) >= 9
-                      AND LENGTH(REGEXP_REPLACE(%s, '\\D', '', 'g')) >= 9
-                      AND l.activo = TRUE
-                      AND l.merged_into IS NULL
-                      AND ({role_clause})
-                    ORDER BY (l.asesor_id IS NOT NULL) DESC, l.created_at DESC
-                    LIMIT 1
-                    """,
-                    [tel, tel] + role_params,
-                )
+                if _is_dummy_wa_phone(tel):
+                    cur.execute(
+                        f"""
+                        SELECT
+                            l.id, l.nombres, l.apellidos, l.telefono, l.email,
+                            l.asesor_id::text AS asesor_id,
+                            (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
+                             FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
+                            e.nombre AS estado_nombre,
+                            l.created_at::text AS created_at
+                        FROM crm.leads l
+                        LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
+                        WHERE UPPER(TRIM(COALESCE(l.telefono, ''))) = UPPER(TRIM(%s))
+                          AND l.activo = TRUE
+                          AND l.merged_into IS NULL
+                          AND ({role_clause})
+                        ORDER BY (l.asesor_id IS NOT NULL) DESC, l.created_at DESC
+                        LIMIT 1
+                        """,
+                        [tel] + role_params,
+                    )
+                else:
+                    cur.execute(
+                        f"""
+                        SELECT
+                            l.id, l.nombres, l.apellidos, l.telefono, l.email,
+                            l.asesor_id::text AS asesor_id,
+                            (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
+                             FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
+                            e.nombre AS estado_nombre,
+                            l.created_at::text AS created_at
+                        FROM crm.leads l
+                        LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
+                        WHERE RIGHT(REGEXP_REPLACE(COALESCE(l.telefono, ''), '\\D', '', 'g'), 9)
+                            = RIGHT(REGEXP_REPLACE(%s, '\\D', '', 'g'), 9)
+                          AND LENGTH(REGEXP_REPLACE(COALESCE(l.telefono, ''), '\\D', '', 'g')) >= 9
+                          AND LENGTH(REGEXP_REPLACE(%s, '\\D', '', 'g')) >= 9
+                          AND l.activo = TRUE
+                          AND l.merged_into IS NULL
+                          AND ({role_clause})
+                        ORDER BY (l.asesor_id IS NOT NULL) DESC, l.created_at DESC
+                        LIMIT 1
+                        """,
+                        [tel, tel] + role_params,
+                    )
                 row = cur.fetchone()
                 if row:
                     return {"match": dict(row), "match_field": "telefono"}
@@ -989,10 +1185,47 @@ def get_lead(
 # Crear lead
 # ---------------------------------------------------------------------------
 
+_WA_DUMMY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,31}$")
+
+
+def _is_dummy_wa_phone(value: Optional[str]) -> bool:
+    """Identifica códigos dummy alfanuméricos tipo WA1, WA2, WAPRIV1."""
+    if not value:
+        return False
+    return bool(_WA_DUMMY_RE.match(str(value).strip()))
+
+
+def _normalize_dummy_wa_phone(value: str) -> str:
+    clean = str(value).strip()
+    if re.match(r"^wa\d+$", clean, re.IGNORECASE):
+        return clean.upper()
+    return clean
+
+
+def _generate_next_wa_dummy(cur, *, lock: bool = True) -> str:
+    """Genera el siguiente código secuencial WA1, WA2, ... sin reutilizar existentes."""
+    if lock:
+        cur.execute("SELECT pg_advisory_xact_lock(914301)")
+    cur.execute(
+        """
+        SELECT COALESCE(
+            MAX((SUBSTRING(UPPER(TRIM(telefono)) FROM '^WA([0-9]+)$'))::bigint),
+            0
+        ) AS max_num
+        FROM crm.leads
+        WHERE UPPER(TRIM(COALESCE(telefono, ''))) ~ '^WA[0-9]+$'
+        """
+    )
+    row = cur.fetchone()
+    max_num = row["max_num"] if isinstance(row, dict) else row[0]
+    return f"WA{int(max_num or 0) + 1}"
+
+
 class LeadCreate(BaseModel):
     nombres: Optional[str] = None
     apellidos: Optional[str] = None
     telefono: Optional[str] = None
+    sin_telefono: bool = False
     email: Optional[str] = None
     dni: Optional[str] = None
     tipo_documento: Optional[str] = None  # V041: 'DNI' | 'CE' | 'Pasaporte'
@@ -1067,28 +1300,72 @@ def create_lead(
     if getattr(current_user, "role_id", None) is not None and not has_permission(current_user, "leads.create"):
         raise HTTPException(status_code=403, detail="No tienes permiso para crear leads.")
 
+    is_admin_user = (current_user.role == Role.ADMIN)
+    raw_tel = (data.telefono or "").strip()
+    wants_dummy = bool(data.sin_telefono) or not raw_tel or _is_dummy_wa_phone(raw_tel)
+
+    if wants_dummy and not is_admin_user:
+        if not raw_tel and not data.sin_telefono:
+            raise HTTPException(
+                status_code=422,
+                detail="El teléfono es obligatorio para registrar un lead.",
+            )
+        raise HTTPException(
+            status_code=403,
+            detail="Solo las cuentas de administrador pueden crear leads sin número de teléfono o con identificador dummy (ej: WA1).",
+        )
+
+    if raw_tel and not _is_dummy_wa_phone(raw_tel) and len(re.sub(r"\D", "", raw_tel)) < 7:
+        raise HTTPException(
+            status_code=422,
+            detail="Número telefónico inválido. Ingresa un número válido o usa un código dummy (solo admin, ej: WA1).",
+        )
+
+    if raw_tel and _is_dummy_wa_phone(raw_tel):
+        data.telefono = _normalize_dummy_wa_phone(raw_tel)
+    elif raw_tel:
+        data.telefono = raw_tel
+
     # V067: dedupe — antes de insertar, chequear si ya existe lead con el
     # mismo telefono (match mas fuerte). Si match y NO viene allow_duplicate,
     # devolver 409 con info del existente para que el frontend muestre el
-    # modal "¿usar este o crear de todos modos?". Patron patrón estándar.
+    # modal "¿usar este o crear de todos modos?". Patron estándar.
     if data.telefono and not allow_duplicate:
         with get_db() as conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute(
-                    """
-                    SELECT
-                        l.id, l.nombres, l.apellidos, l.telefono, l.email,
-                        l.asesor_id::text AS asesor_id,
-                        (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
-                         FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
-                        e.nombre AS estado_nombre
-                    FROM crm.leads l
-                    LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
-                    WHERE l.telefono = %s AND l.activo = TRUE AND l.merged_into IS NULL
-                    LIMIT 1
-                    """,
-                    (data.telefono.strip(),),
-                )
+                if _is_dummy_wa_phone(data.telefono):
+                    cur.execute(
+                        """
+                        SELECT
+                            l.id, l.nombres, l.apellidos, l.telefono, l.email,
+                            l.asesor_id::text AS asesor_id,
+                            (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
+                             FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
+                            e.nombre AS estado_nombre
+                        FROM crm.leads l
+                        LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
+                        WHERE UPPER(TRIM(COALESCE(l.telefono, ''))) = UPPER(TRIM(%s))
+                          AND l.activo = TRUE AND l.merged_into IS NULL
+                        LIMIT 1
+                        """,
+                        (data.telefono.strip(),),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        SELECT
+                            l.id, l.nombres, l.apellidos, l.telefono, l.email,
+                            l.asesor_id::text AS asesor_id,
+                            (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
+                             FROM auth.users u WHERE u.id = l.asesor_id) AS asesor_nombre,
+                            e.nombre AS estado_nombre
+                        FROM crm.leads l
+                        LEFT JOIN crm.estados_lead e ON e.id = l.estado_id
+                        WHERE l.telefono = %s AND l.activo = TRUE AND l.merged_into IS NULL
+                        LIMIT 1
+                        """,
+                        (data.telefono.strip(),),
+                    )
                 existing = cur.fetchone()
                 if existing:
                     # 409 Conflict con info estructurada — el frontend lee
@@ -1115,6 +1392,11 @@ def create_lead(
 
     with get_db() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Si es admin y creó el lead sin teléfono (o con checkbox sin_telefono sin texto),
+            # generamos automáticamente el siguiente código secuencial WA1, WA2, ...
+            if is_admin_user and not (data.telefono and data.telefono.strip()):
+                data.telefono = _generate_next_wa_dummy(cur, lock=True)
+
             # Estado por defecto: Nuevo
             if not data.estado_id:
                 cur.execute("SELECT id FROM crm.estados_lead WHERE nombre = 'Nuevo' LIMIT 1")
@@ -1343,7 +1625,7 @@ def create_lead(
     except Exception:  # noqa: BLE001
         pass
 
-    return {"id": new_id, "message": "Lead creado"}
+    return {"id": new_id, "message": "Lead creado", "telefono": data.telefono}
 
 
 def _resolve_lead_owner(cur, payload_asesor_id, payload_supervisor_id, current_user):
@@ -1421,6 +1703,7 @@ class LeadUpdate(BaseModel):
     nombres: Optional[str] = None
     apellidos: Optional[str] = None
     telefono: Optional[str] = None
+    sin_telefono: Optional[bool] = None
     email: Optional[str] = None
     ciudad: Optional[str] = None
     trabajo: Optional[str] = None
@@ -1493,6 +1776,7 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
     # Distinguimos "no enviado" de "enviado como null" para que `asesor_id`
     # pueda explícitamente liberarse (None) sin que se confunda con omisión.
     sent = data.model_dump(exclude_unset=True)
+    sin_telefono_flag = bool(sent.pop("sin_telefono", False))
     venta_payload = {
         "proyecto": sent.pop("venta_proyecto", None),
         "manzana": sent.pop("venta_manzana", None),
@@ -1679,7 +1963,31 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
                             },
                         )
 
-    if fields or sede_id_in_payload or calidad_in_payload or ficha_tecnica_in_payload:
+    is_admin_user = (current_user.role == Role.ADMIN)
+    if sin_telefono_flag and not is_admin_user:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo las cuentas de administrador pueden asignar un identificador dummy sin número telefónico (ej: WA1).",
+        )
+    tel_requested_empty = False
+    if "telefono" in fields:
+        upd_tel = (fields.get("telefono") or "").strip() if fields.get("telefono") is not None else ""
+        if upd_tel and _is_dummy_wa_phone(upd_tel):
+            fields["telefono"] = _normalize_dummy_wa_phone(upd_tel)
+        elif upd_tel:
+            if len(re.sub(r"\D", "", upd_tel)) < 7:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Número telefónico inválido. Ingresa un número válido o usa un código dummy (solo admin, ej: WA1).",
+                )
+            fields["telefono"] = upd_tel
+        else:
+            tel_requested_empty = True
+            fields.pop("telefono", None)
+    if sin_telefono_flag and not fields.get("telefono"):
+        tel_requested_empty = True
+
+    if fields or sin_telefono_flag or sede_id_in_payload or calidad_in_payload or ficha_tecnica_in_payload:
         _LEAD_COLUMNS = {
             "nombres", "apellidos", "telefono", "email", "ciudad",
             "trabajo", "observaciones", "estado_id", "fuente_id",
@@ -1807,7 +2115,22 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
                 prev_row = cur.fetchone()
                 previous_estado_id = prev_row["estado_id"] if prev_row else None
                 previous_estado_nombre = prev_row.get("previous_estado_nombre") if prev_row else None
+                previous_telefono = (prev_row.get("telefono") or "").strip() if prev_row else ""
                 api_client_id = prev_row.get("api_client_id") if prev_row else None
+
+                if (tel_requested_empty or ("telefono" in fields and _is_dummy_wa_phone(fields["telefono"]))) and not is_admin_user:
+                    req_tel_check = (fields.get("telefono") or "").strip()
+                    if tel_requested_empty or req_tel_check != previous_telefono:
+                        raise HTTPException(
+                            status_code=403,
+                            detail="Solo las cuentas de administrador pueden dejar un lead sin teléfono o con identificador dummy (ej: WA1).",
+                        )
+
+                if is_admin_user and tel_requested_empty and "telefono" not in fields:
+                    auto_dummy = _generate_next_wa_dummy(cur, lock=True)
+                    fields["telefono"] = auto_dummy
+                    set_expr = f"telefono = %s, {set_expr}"
+                    sql_params = [auto_dummy] + sql_params
 
                 cur.execute(
                     f"""
@@ -1984,6 +2307,16 @@ def update_lead(lead_id: int, data: LeadUpdate, current_user: TokenData = Depend
                         except Exception:  # noqa: BLE001
                             logger.exception("[leads.update] webhook enqueue fallo lead=%s", lead_id)
 
+                from app.services.recovered_leads_service import maybe_promote_recovered_leads
+                maybe_promote_recovered_leads(
+                    cur,
+                    lead_id,
+                    estado_id=fields.get("estado_id"),
+                    has_proxima_accion=bool(fields.get("fecha_proxima_gestion") and str(fields["fecha_proxima_gestion"]).strip()),
+                    user=current_user,
+                    origen="edicion_lead",
+                )
+
         if webhook_delivery_id:
             from app.services import webhook_service
             webhook_service.dispatch_async(webhook_delivery_id)
@@ -2111,6 +2444,18 @@ def bulk_update_estado(
                     )
 
             if updated > 0:
+                from app.services.recovered_leads_service import maybe_promote_recovered_leads
+                promoted_bulk = maybe_promote_recovered_leads(
+                    cur,
+                    [r["id"] for r in updated_rows],
+                    estado_nombre=estado_nombre,
+                    user=current_user,
+                    origen="cambio_estado_masivo",
+                )
+            else:
+                promoted_bulk = []
+
+            if updated > 0:
                 from psycopg2.extras import execute_values
                 execute_values(
                     cur,
@@ -2150,7 +2495,7 @@ def bulk_update_estado(
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[leads.bulk_update_estado] error registrando historial: %s", exc)
 
-    return {"updated": updated, "estado": estado_nombre}
+    return {"updated": updated, "estado": estado_nombre, "promovidos": len(promoted_bulk)}
 
 
 @router.patch("/bulk/fuente")
@@ -2187,6 +2532,18 @@ def bulk_update_fuente(
             )
             updated_rows = cur.fetchall()
             updated = len(updated_rows)
+
+            if updated > 0:
+                from app.services.recovered_leads_service import maybe_promote_recovered_leads
+                promoted_bulk = maybe_promote_recovered_leads(
+                    cur,
+                    [r["id"] for r in updated_rows],
+                    estado_nombre=estado_nombre,
+                    user=current_user,
+                    origen="cambio_estado_masivo",
+                )
+            else:
+                promoted_bulk = []
 
             if updated > 0:
                 from psycopg2.extras import execute_values
@@ -2476,6 +2833,17 @@ def update_estado(lead_id: int, data: EstadoUpdate, current_user: TokenData = De
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[leads.update_estado] error registrando historial lead=%s: %s", lead_id, exc)
 
+            # V144: Si un lead recuperado logra Cita, Seguimiento u Oportunidad Futura, pasa a Leads
+            from app.services.recovered_leads_service import maybe_promote_recovered_leads
+            promoted_ids = maybe_promote_recovered_leads(
+                cur,
+                lead_id,
+                estado_nombre=estado_nombre,
+                has_proxima_accion=bool(prox_gestion_val),
+                user=current_user,
+                origen="cambio_estado",
+            )
+
             # V139: Si se cierra venta con proyecto/lote/costo, actualizar inventario + comisiones
             venta_res = None
             if (
@@ -2538,7 +2906,11 @@ def update_estado(lead_id: int, data: EstadoUpdate, current_user: TokenData = De
         from app.services import webhook_service
         webhook_service.dispatch_async(webhook_delivery_id)
 
-    return {"message": "Estado actualizado", **({"venta_comision": venta_res} if venta_res else {})}
+    return {
+        "message": "Estado actualizado",
+        "promovido_a_cartera": bool(promoted_ids),
+        **({"venta_comision": venta_res} if venta_res else {}),
+    }
 
 
 # ---------------------------------------------------------------------------

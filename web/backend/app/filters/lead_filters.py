@@ -77,6 +77,11 @@ class LeadFilters(BaseModel):
     filtro_cita_atendida: Optional[str] = None
     # Filtro rápido: si el lead tiene o no una próxima acción programada ('con' | 'sin')
     tiene_proxima_accion: Optional[str] = None
+    # Segmentación de cartera: 'regulares' | 'recuperados' | 'todos'
+    segmento_cartera: Optional[str] = None
+    # Filtro específico del origen del pool de recuperación:
+    # 'bolsa_tmk' | 'bolsa_historicos' | 'bolsa_inactivos'
+    origen_recuperacion: Optional[str] = None
 
 
 def lead_filters_query(
@@ -121,6 +126,8 @@ def lead_filters_query(
     filtro_fecha_cita: Optional[str] = None,
     filtro_cita_atendida: Optional[str] = None,
     tiene_proxima_accion: Optional[str] = None,
+    segmento_cartera: Optional[str] = None,
+    origen_recuperacion: Optional[str] = None,
 ) -> LeadFilters:
     """Dependency de FastAPI que arma `LeadFilters` desde query params."""
     return LeadFilters(
@@ -163,6 +170,8 @@ def lead_filters_query(
         filtro_fecha_cita=filtro_fecha_cita,
         filtro_cita_atendida=filtro_cita_atendida,
         tiene_proxima_accion=tiene_proxima_accion,
+        segmento_cartera=segmento_cartera,
+        origen_recuperacion=origen_recuperacion,
     )
 
 
@@ -810,5 +819,19 @@ def apply_lead_filters(
             parts.append(f"NOT {has_prox_expr}")
         elif fca in ("cancelada", "canceladas"):
             parts.append(f"({cita_estado_expr} = 'cancelada')")
+
+    # Segmentación de cartera: regulares (incluye recuperados promovidos por cita/seguimiento/oportunidad)
+    # vs Leads Recuperados aún en gestión de recuperación (TMK, Históricos, Datos Inactivos)
+    if filters.segmento_cartera:
+        seg = filters.segmento_cartera.strip().lower()
+        if seg in ("regulares", "regular", "nuevos", "base"):
+            parts.append("(COALESCE(l.es_recuperado, FALSE) = FALSE OR COALESCE(l.promovido_a_cartera, FALSE) = TRUE)")
+        elif seg in ("recuperados", "recuperado", "reciclados"):
+            parts.append("(COALESCE(l.es_recuperado, FALSE) = TRUE AND COALESCE(l.promovido_a_cartera, FALSE) = FALSE)")
+    if filters.origen_recuperacion:
+        orig_rec = filters.origen_recuperacion.strip().lower()
+        if orig_rec in ("bolsa_tmk", "bolsa_historicos", "bolsa_inactivos"):
+            parts.append("l.origen_recuperacion = %s")
+            params.append(orig_rec)
 
     return " AND ".join(parts), params

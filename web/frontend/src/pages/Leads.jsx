@@ -26,6 +26,7 @@ import { fireAssignmentChanged } from '@/lib/events'
 import { hasPermission } from '@/lib/permissions'
 import { getTodayDateString, formatLimaDateParts } from '@/lib/utils'
 import { getFichaTecnicaStats } from '@/lib/fichaTecnica'
+import { isDummyWaPhone } from '@/lib/phone'
 
 const PAGE_SIZE = 50
 
@@ -523,11 +524,32 @@ function loadVisibleCols() {
   return new Set(DEFAULT_VISIBLE_KEYS)
 }
 
-const EMPTY_FILTERS = { estado_cola: '', filtro_alerta: '', ficha_tecnica_estado: '', filtro_fecha_gestion: '', filtro_fecha_cita: '', filtro_cita_atendida: '', tiene_proxima_accion: '', subestado: '', origen: '', fuente_id: '', asesor_id: '', asesor_historico_id: '', supervisor_id: '', api_client_id: '', api_client_legacy_slug: '', sede_id: '', campana: '', calidad: '', fecha_desde: '', fecha_hasta: '', fecha_asig_desde: '', fecha_asig_hasta: '', fecha_actividad_desde: '', fecha_actividad_hasta: '', con_antecedentes: false, recontacto_campana: '', recontacto_anuncio: '', recontacto_conjunto: '', recontacto_fuente_id: '', recontacto_desde: '', recontacto_hasta: '', recontacto_api_client_id: '', tocado_por_api_client_id: '', recontacto_sin_atender: false, recontacto_recientes_horas: '' }
+const EMPTY_FILTERS = { estado_cola: '', filtro_alerta: '', ficha_tecnica_estado: '', filtro_fecha_gestion: '', filtro_fecha_cita: '', filtro_cita_atendida: '', tiene_proxima_accion: '', origen_recuperacion: '', subestado: '', origen: '', fuente_id: '', asesor_id: '', asesor_historico_id: '', supervisor_id: '', api_client_id: '', api_client_legacy_slug: '', sede_id: '', campana: '', calidad: '', fecha_desde: '', fecha_hasta: '', fecha_asig_desde: '', fecha_asig_hasta: '', fecha_actividad_desde: '', fecha_actividad_hasta: '', con_antecedentes: false, recontacto_campana: '', recontacto_anuncio: '', recontacto_conjunto: '', recontacto_fuente_id: '', recontacto_desde: '', recontacto_hasta: '', recontacto_api_client_id: '', tocado_por_api_client_id: '', recontacto_sin_atender: false, recontacto_recientes_horas: '' }
 
-export default function Leads() {
+export default function Leads({ initialCartera = 'regulares' }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const [cartera, setCartera] = useState(() => (
+    searchParams.get('cartera') === 'recuperados' || initialCartera === 'recuperados'
+      ? 'recuperados'
+      : 'regulares'
+  ))
+  const [recuperadosSummary, setRecuperadosSummary] = useState({
+    total_regulares: 0,
+    total_recuperados: 0,
+    por_origen: { bolsa_tmk: 0, bolsa_historicos: 0, bolsa_inactivos: 0 },
+    total_filtrados: 0,
+    gestionados: 0,
+    sin_gestionar: 0,
+    en_gestion_avanzada: 0,
+    promovidos_cartera: 0,
+    ganados: 0,
+    perdidos: 0,
+    tasa_gestion_pct: 0,
+    tasa_promocion_pct: 0,
+    tasa_conversion_pct: 0,
+    retencion_regla: { enabled: true, valor_tiempo: 3, unidad_tiempo: 'meses' },
+  })
   const { user } = useAuthStore()
   const { estados, fuentes, calidades, loadCatalogs } = useCrmStore()
   const role = user?.role || 'asesor'
@@ -609,8 +631,27 @@ export default function Leads() {
     if (citaAtendidaFromUrl) initial.filtro_cita_atendida = citaAtendidaFromUrl
     const proxAccionFromUrl = searchParams.get('tiene_proxima_accion')
     if (proxAccionFromUrl) initial.tiene_proxima_accion = proxAccionFromUrl
+    const origRecFromUrl = searchParams.get('origen_recuperacion')
+    if (origRecFromUrl) initial.origen_recuperacion = origRecFromUrl
     return initial
   })
+
+  useEffect(() => {
+    const urlCartera = searchParams.get('cartera')
+    const next = (urlCartera === 'recuperados' || initialCartera === 'recuperados') ? 'recuperados' : 'regulares'
+    setCartera(prev => (prev !== next ? next : prev))
+  }, [initialCartera, searchParams])
+
+  const handleChangeCartera = useCallback((nextCartera) => {
+    if (nextCartera === cartera) return
+    setSelectedLeads(new Set())
+    setPage(1)
+    setFilters(prev => ({
+      ...prev,
+      origen_recuperacion: nextCartera === 'recuperados' ? prev.origen_recuperacion : '',
+    }))
+    navigate(nextCartera === 'recuperados' ? '/leads-recuperados' : '/leads')
+  }, [cartera, navigate])
 
   const todayDateStr = getTodayDateString()
   const isLeadsHoyActive = Boolean(
@@ -704,11 +745,13 @@ export default function Leads() {
     if (filters.fecha_hasta) params.set('fecha_hasta', filters.fecha_hasta)
     if (filters.con_antecedentes) params.set('con_antecedentes', 'true')
     if (filters.tiene_proxima_accion) params.set('tiene_proxima_accion', filters.tiene_proxima_accion)
+    params.set('segmento_cartera', cartera)
+    if (filters.origen_recuperacion) params.set('origen_recuperacion', filters.origen_recuperacion)
     const qs = params.toString()
     api.get(`/api/dashboard/gestion-summary${qs ? `?${qs}` : ''}`)
       .then(res => setGestionSummary(res.data || { vencidas: 0, sin_fecha: 0, hoy: 0, al_dia: 0, total: 0 }))
       .catch(() => { })
-  }, [search, estadoFilter, filters.subestado, filters.origen, filters.fuente_id, filters.asesor_id, filters.asesor_historico_id, filters.supervisor_id, filters.api_client_id, filters.campana, filters.calidad, filters.sede_id, filters.fecha_desde, filters.fecha_hasta, filters.con_antecedentes, filters.tiene_proxima_accion])
+  }, [cartera, search, estadoFilter, filters.subestado, filters.origen, filters.fuente_id, filters.asesor_id, filters.asesor_historico_id, filters.supervisor_id, filters.api_client_id, filters.campana, filters.calidad, filters.sede_id, filters.fecha_desde, filters.fecha_hasta, filters.con_antecedentes, filters.tiene_proxima_accion, filters.origen_recuperacion])
 
   useEffect(() => {
     fetchGestionSummary()
@@ -731,6 +774,8 @@ export default function Leads() {
     if (filters.fecha_desde) params.set('fecha_desde', filters.fecha_desde)
     if (filters.fecha_hasta) params.set('fecha_hasta', filters.fecha_hasta)
     if (filters.con_antecedentes) params.set('con_antecedentes', 'true')
+    params.set('segmento_cartera', cartera)
+    if (filters.origen_recuperacion) params.set('origen_recuperacion', filters.origen_recuperacion)
     const qs = params.toString()
     api.get(`/api/dashboard/citas-summary${qs ? `?${qs}` : ''}`)
       .then(res => setCitasSummary(res.data || {
@@ -738,7 +783,7 @@ export default function Leads() {
         atendidas: 0, no_atendidas: 0, no_asistio: 0, total: 0,
       }))
       .catch(() => { })
-  }, [search, estadoFilter, filters.subestado, filters.origen, filters.fuente_id, filters.asesor_id, filters.asesor_historico_id, filters.supervisor_id, filters.api_client_id, filters.campana, filters.calidad, filters.sede_id, filters.fecha_desde, filters.fecha_hasta, filters.con_antecedentes])
+  }, [cartera, search, estadoFilter, filters.subestado, filters.origen, filters.fuente_id, filters.asesor_id, filters.asesor_historico_id, filters.supervisor_id, filters.api_client_id, filters.campana, filters.calidad, filters.sede_id, filters.fecha_desde, filters.fecha_hasta, filters.con_antecedentes, filters.origen_recuperacion])
 
   useEffect(() => {
     fetchCitasSummary()
@@ -989,6 +1034,8 @@ export default function Leads() {
     if (filters.filtro_fecha_cita) params.set('filtro_fecha_cita', filters.filtro_fecha_cita)
     if (filters.filtro_cita_atendida) params.set('filtro_cita_atendida', filters.filtro_cita_atendida)
     if (filters.tiene_proxima_accion) params.set('tiene_proxima_accion', filters.tiene_proxima_accion)
+    params.set('segmento_cartera', cartera)
+    if (filters.origen_recuperacion) params.set('origen_recuperacion', filters.origen_recuperacion)
     const qs = params.toString()
     api.get(`/api/dashboard/leads-por-estado${qs ? `?${qs}` : ''}`)
       .then(res => {
@@ -1003,7 +1050,21 @@ export default function Leads() {
         setTotalGlobal(tot)
       })
       .catch(() => { })
-  }, [search, filters])
+  }, [cartera, search, filters])
+
+  const fetchRecuperadosSummary = useCallback(() => {
+    const params = new URLSearchParams()
+    if (filters.origen_recuperacion) params.set('origen_recuperacion', filters.origen_recuperacion)
+    if (filters.asesor_id) params.set('asesor_id', filters.asesor_id)
+    const qs = params.toString()
+    api.get(`/api/leads/recuperados/resumen${qs ? `?${qs}` : ''}`)
+      .then(res => {
+        if (res.data) setRecuperadosSummary(res.data)
+      })
+      .catch(() => { })
+  }, [filters.origen_recuperacion, filters.asesor_id])
+
+  useEffect(() => { fetchRecuperadosSummary() }, [fetchRecuperadosSummary])
 
   useEffect(() => { fetchCounts() }, [fetchCounts])
 
@@ -1161,6 +1222,8 @@ export default function Leads() {
       if (filters.filtro_fecha_cita) params.set('filtro_fecha_cita', filters.filtro_fecha_cita)
       if (filters.filtro_cita_atendida) params.set('filtro_cita_atendida', filters.filtro_cita_atendida)
       if (filters.tiene_proxima_accion) params.set('tiene_proxima_accion', filters.tiene_proxima_accion)
+      params.set('segmento_cartera', cartera)
+      if (filters.origen_recuperacion) params.set('origen_recuperacion', filters.origen_recuperacion)
       // V052: ordenacion multi-campo (sort=fecha:desc,nombre:asc)
       if (sorts && sorts.length > 0) {
         params.set('sort', sorts.map(s => `${s.field}:${s.dir}`).join(','))
@@ -1174,7 +1237,7 @@ export default function Leads() {
     } finally {
       if (!silent) setIsLoading(false)
     }
-  }, [page, search, estadoFilter, filters, sorts])
+  }, [cartera, page, search, estadoFilter, filters, sorts])
 
   useEffect(() => { fetchLeads() }, [fetchLeads])
 
@@ -1202,7 +1265,7 @@ export default function Leads() {
         // Al volver de background, refrescar todo + resetear baseline
         // del banner para que no quede colgado un "X nuevos" desactualizado.
         fetchLeads({ silent: true })
-        api.get('/api/leads?limit=1&offset=0')
+        api.get(`/api/leads?limit=1&offset=0&segmento_cartera=${cartera}`)
           .then(res => { knownTotalRef.current = res.data.total || 0 })
           .catch(() => { })
         setNewLeadsCount(0)
@@ -1210,7 +1273,7 @@ export default function Leads() {
     }
     document.addEventListener('visibilitychange', handleVisibility)
     return () => document.removeEventListener('visibilitychange', handleVisibility)
-  }, [fetchLeads])
+  }, [fetchLeads, cartera])
 
   // V067.1 — La baseline para detectar leads nuevos viene SOLO del fetch
   // dedicado sin filtros (init + refresh). El effect previo tomaba
@@ -1229,15 +1292,17 @@ export default function Leads() {
   // filtros activos desde la URL.
   useEffect(() => {
     let active = true
-    api.get('/api/leads?limit=1&offset=0')
+    knownTotalRef.current = null
+    setNewLeadsCount(0)
+    api.get(`/api/leads?limit=1&offset=0&segmento_cartera=${cartera}`)
       .then(res => {
-        if (active && knownTotalRef.current === null) {
+        if (active) {
           knownTotalRef.current = res.data.total || 0
         }
       })
       .catch(() => { })
     return () => { active = false }
-  }, [])
+  }, [cartera])
 
   // V070.63 — Polling cada 10s (antes 30s) para detectar leads nuevos.
   // El usuario reporto: lead llego a las 20:15, banner aparecio recien
@@ -1257,7 +1322,7 @@ export default function Leads() {
     const interval = setInterval(async () => {
       if (document.visibilityState !== 'visible') return  // pause off-tab
       try {
-        const res = await api.get('/api/leads?limit=1&offset=0')
+        const res = await api.get(`/api/leads?limit=1&offset=0&segmento_cartera=${cartera}`)
         const serverTotal = res.data.total || 0
         if (knownTotalRef.current !== null && serverTotal > knownTotalRef.current) {
           setNewLeadsCount(serverTotal - knownTotalRef.current)
@@ -1265,16 +1330,17 @@ export default function Leads() {
       } catch { /* silencioso */ }
     }, 10_000)
     return () => clearInterval(interval)
-  }, [])
+  }, [cartera])
 
   const handleRefreshNewLeads = async () => {
     setNewLeadsCount(0)
     fetchLeads()
     fetchCounts()
+    fetchRecuperadosSummary()
     // Resincronizar la baseline global para que el próximo polling
     // no vuelva a mostrar el banner con los mismos leads.
     try {
-      const res = await api.get('/api/leads?limit=1&offset=0')
+      const res = await api.get(`/api/leads?limit=1&offset=0&segmento_cartera=${cartera}`)
       knownTotalRef.current = res.data.total || 0
     } catch { /* silent */ }
   }
@@ -1298,14 +1364,23 @@ export default function Leads() {
       segunda_voz: payload.segunda_voz !== undefined ? payload.segunda_voz : l.segunda_voz,
     } : l))
     try {
-      await api.patch(`/api/leads/${leadId}/estado`, payload)
+      const res = await api.patch(`/api/leads/${leadId}/estado`, payload)
       fetchCounts()
+      fetchRecuperadosSummary()
+      if (res.data?.promovido_a_cartera) {
+        fetchLeads({ silent: true })
+        setInfoDialog({
+          variant: 'success',
+          title: 'Lead pasado a cartera principal',
+          message: 'Al registrar una cita, seguimiento u oportunidad futura, este lead recuperado pasó automáticamente a la pestaña principal de Leads.',
+        })
+      }
     } catch (err) {
       // Revertir si falla
       setLeads(prevLeads)
       throw err
     }
-  }, [leads, fetchCounts])
+  }, [leads, fetchCounts, fetchRecuperadosSummary, fetchLeads])
 
   // V050: cambia la calidad del lead (frio/tibio/caliente). Optimistic update.
   // codigo puede ser null (limpia clasificacion) o uno del catalogo.
@@ -1559,7 +1634,14 @@ export default function Leads() {
       if (!ids.length) throw new Error('No hay leads válidos seleccionados.')
       if (!Number.isInteger(estadoIdInt) || estadoIdInt <= 0)
         throw new Error('Estado inválido.')
-      await api.patch('/api/leads/bulk/estado', { ids, estado_id: estadoIdInt })
+      const res = await api.patch('/api/leads/bulk/estado', { ids, estado_id: estadoIdInt })
+      if (res.data?.promovidos > 0) {
+        setInfoDialog({
+          variant: 'success',
+          title: 'Leads pasados a cartera principal',
+          message: `${res.data.promovidos} lead(s) recuperado(s) lograron cita, seguimiento u oportunidad futura y pasaron a la pestaña principal de Leads.`,
+        })
+      }
     } catch (err) {
       if (err instanceof Error && !err.response) {
         setInfoDialog({ variant: 'error', title: 'Error', message: err.message })
@@ -1576,6 +1658,7 @@ export default function Leads() {
       setIsBulkChangingEstado(false)
       fetchLeads()
       fetchCounts()
+      fetchRecuperadosSummary()
     }
   }
 
@@ -1740,6 +1823,8 @@ export default function Leads() {
       if (filters.filtro_alerta) params.set('filtro_alerta', filters.filtro_alerta)
       if (filters.ficha_tecnica_estado) params.set('ficha_tecnica_estado', filters.ficha_tecnica_estado)
       if (filters.tiene_proxima_accion) params.set('tiene_proxima_accion', filters.tiene_proxima_accion)
+      params.set('segmento_cartera', cartera)
+      if (filters.origen_recuperacion) params.set('origen_recuperacion', filters.origen_recuperacion)
       params.set('limit', 5000)
       params.set('offset', 0)
 
@@ -1864,9 +1949,18 @@ export default function Leads() {
       }
       case 'telefono': {
         if (!row.telefono) return <span className="text-gray-400">—</span>
+        const isDummy = isDummyWaPhone(row.telefono)
         return (
-          <div className="pii-cell">
+          <div className="pii-cell flex items-center gap-1.5 flex-wrap">
             <span className="font-mono text-sm">{row.telefono}</span>
+            {isDummy && (
+              <span
+                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                title="Lead registrado sin número real (WhatsApp con privacidad activada)"
+              >
+                WA Priv.
+              </span>
+            )}
           </div>
         )
       }
@@ -1909,10 +2003,11 @@ export default function Leads() {
         ].filter(Boolean).join('\n')
 
         // 0. Histórico: lead proveniente de la base histórica de clientes
-        const isHistorico = Boolean(row.es_historico) || fuenteName === 'historico' || fuenteName === 'histórico'
+        const isHistorico = row.origen_recuperacion === 'bolsa_historicos' || Boolean(row.es_historico) || fuenteName === 'historico' || fuenteName === 'histórico'
 
         // 0.1 Bolsa TMK: lead proveniente o reasignado desde la bolsa de reciclaje TMK
         const isBolsaTmk = (
+          row.origen_recuperacion === 'bolsa_tmk' ||
           fuenteName === 'bolsa tmk' ||
           fuenteName === 'bolsa de reciclaje tmk' ||
           fuenteName === 'reciclaje tmk' ||
@@ -1921,9 +2016,12 @@ export default function Leads() {
           (Boolean(row.es_reciclado) && (row.origen_reciclaje || '').toLowerCase().includes('tmk'))
         )
 
+        // 0.2 Datos Inactivos: lead restaurado desde Bolsa de Datos Inactivos
+        const isBolsaInactivos = row.origen_recuperacion === 'bolsa_inactivos'
+
         // 1. Meta / Facebook: detecta por prefijo 1202..., 12..., perfilado, virtual ii, agosto 1 o firmas de Facebook/Meta
         const isMeta = (
-          !isHistorico && !isBolsaTmk && (
+          !isHistorico && !isBolsaTmk && !isBolsaInactivos && (
             campId.startsWith('1202') ||
             formId.startsWith('1202') ||
             extId.startsWith('1202') ||
@@ -1982,6 +2080,17 @@ export default function Leads() {
           )
         )
 
+        if (isBolsaInactivos) {
+          return (
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs cursor-help"
+              title={tooltipTrace || 'Lead recuperado desde Bolsa de Datos Inactivos'}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              Datos Inactivos
+            </span>
+          )
+        }
         if (isHistorico) {
           return (
             <span
@@ -2425,9 +2534,12 @@ export default function Leads() {
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Leads</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {cartera === 'recuperados' ? 'Leads Recuperados' : 'Leads'}
+          </h1>
           <p className="text-sm text-gray-500 mt-0.5">
             {total.toLocaleString()} lead{total !== 1 ? 's' : ''}
+            {cartera === 'recuperados' ? ' en recuperación comercial' : ' en cartera regular'}
             {isLeadsHoyActive ? ' de hoy' : ((search || estadoFilter || extraFilterCount > 0) && ' filtrados')}
           </p>
         </div>
@@ -2468,6 +2580,154 @@ export default function Leads() {
             </Button>
           )}
         </div>
+      </div>
+
+      {/* Pestañas de Cartera: Cartera Regular vs Leads Recuperados */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2 border-b border-gray-200 dark:border-slate-800 pb-0">
+          <button
+            type="button"
+            onClick={() => handleChangeCartera('regulares')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer -mb-px ${
+              cartera === 'regulares'
+                ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40 rounded-t-lg'
+                : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/70 rounded-t-lg'
+            }`}
+          >
+            <span>Leads</span>
+            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+              cartera === 'regulares'
+                ? 'bg-indigo-100 text-indigo-700'
+                : 'bg-gray-100 text-gray-600'
+            }`}>
+              {(recuperadosSummary.total_regulares ?? 0).toLocaleString()}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleChangeCartera('recuperados')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer -mb-px ${
+              cartera === 'recuperados'
+                ? 'border-amber-600 text-amber-800 bg-amber-50/50 rounded-t-lg'
+                : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/70 rounded-t-lg'
+            }`}
+          >
+            <RotateCcw size={14} className={cartera === 'recuperados' ? 'text-amber-600' : 'text-gray-400'} />
+            <span>Leads Recuperados</span>
+            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+              cartera === 'recuperados'
+                ? 'bg-amber-100 text-amber-800'
+                : 'bg-gray-100 text-gray-600'
+            }`}>
+              {(recuperadosSummary.total_recuperados ?? 0).toLocaleString()}
+            </span>
+          </button>
+        </div>
+
+        {cartera === 'recuperados' && (
+          <div className="rounded-xl border border-amber-200/80 bg-gradient-to-r from-amber-50/80 via-white to-orange-50/50 p-3.5 shadow-2xs space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-900 mr-1">
+                  Pool de origen:
+                </span>
+                {[
+                  { id: '', label: 'Todas las bolsas', count: recuperadosSummary.total_recuperados || 0 },
+                  { id: 'bolsa_tmk', label: 'Bolsa TMK', count: recuperadosSummary.por_origen?.bolsa_tmk || 0 },
+                  { id: 'bolsa_historicos', label: 'Bolsa de Históricos', count: recuperadosSummary.por_origen?.bolsa_historicos || 0 },
+                  { id: 'bolsa_inactivos', label: 'Datos Inactivos', count: recuperadosSummary.por_origen?.bolsa_inactivos || 0 },
+                ].map(pool => {
+                  const activePool = (filters.origen_recuperacion || '') === pool.id
+                  return (
+                    <button
+                      key={pool.id || 'all'}
+                      type="button"
+                      onClick={() => {
+                        setFilters(prev => ({ ...prev, origen_recuperacion: pool.id }))
+                        setPage(1)
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                        activePool
+                          ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                          : 'bg-white text-gray-700 border-gray-200 hover:border-amber-300 hover:bg-amber-50/60'
+                      }`}
+                    >
+                      <span>{pool.label}</span>
+                      <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                        activePool ? 'bg-white/25 text-white' : 'bg-gray-100 text-gray-600'
+                      }`}>
+                        {pool.count.toLocaleString()}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div className="rounded-lg bg-white border border-gray-200/80 px-2.5 py-1.5">
+                  <div className="text-[10px] font-semibold uppercase text-gray-400">Contactados</div>
+                  <div className="font-bold text-gray-900">
+                    {(recuperadosSummary.gestionados || 0).toLocaleString()}{' '}
+                    <span className="text-[11px] font-medium text-emerald-600">
+                      ({recuperadosSummary.tasa_gestion_pct ?? 0}%)
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white border border-gray-200/80 px-2.5 py-1.5">
+                  <div className="text-[10px] font-semibold uppercase text-gray-400">Sin gestionar</div>
+                  <div className="font-bold text-amber-700">
+                    {(recuperadosSummary.sin_gestionar || 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white border border-gray-200/80 px-2.5 py-1.5">
+                  <div className="text-[10px] font-semibold uppercase text-gray-400">Pasaron a Leads</div>
+                  <div className="font-bold text-indigo-700">
+                    {(recuperadosSummary.promovidos_cartera || 0).toLocaleString()}{' '}
+                    <span className="text-[11px] font-medium text-indigo-500">
+                      ({recuperadosSummary.tasa_promocion_pct ?? 0}%)
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white border border-gray-200/80 px-2.5 py-1.5">
+                  <div className="text-[10px] font-semibold uppercase text-gray-400">Recuperados / Cierre</div>
+                  <div className="font-bold text-emerald-700">
+                    {(recuperadosSummary.ganados || 0).toLocaleString()}{' '}
+                    <span className="text-[11px] font-medium text-gray-500">
+                      ({recuperadosSummary.tasa_conversion_pct ?? 0}%)
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-800/90">
+              <span>
+                Estos leads permanecen separados de tu cartera principal. Cuando registres una <strong>Cita</strong>, <strong>Seguimiento</strong> u <strong>Oportunidad Futura</strong>, pasarán automáticamente a la pestaña <strong>Leads</strong>.
+              </span>
+              <span className="inline-flex items-center gap-2 shrink-0">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-amber-200 text-amber-900 font-medium">
+                  <Clock size={11} className="text-amber-600" />
+                  {recuperadosSummary.retencion_regla?.enabled === false
+                    ? 'Retorno automático a Bolsa TMK: Pausado'
+                    : `Límite en recuperados: ${recuperadosSummary.retencion_regla?.valor_tiempo ?? 3} ${
+                        recuperadosSummary.retencion_regla?.unidad_tiempo === 'dias'
+                          ? (recuperadosSummary.retencion_regla?.valor_tiempo === 1 ? 'día' : 'días')
+                          : (recuperadosSummary.retencion_regla?.valor_tiempo === 1 ? 'mes' : 'meses')
+                      } → Bolsa TMK`}
+                </span>
+                {role === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/configuracion?tab=recuperados_retencion')}
+                    className="underline font-semibold text-amber-900 hover:text-amber-700 cursor-pointer"
+                  >
+                    Configurar límite
+                  </button>
+                )}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* V094 — Re-engagement workflow banner. V094.1: escalacion de

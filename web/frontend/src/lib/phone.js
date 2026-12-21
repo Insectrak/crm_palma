@@ -107,6 +107,18 @@ export function validatePhoneOnBlur(raw) {
   return normalizePhonePE(raw).error;
 }
 
+const WA_DUMMY_RE = /^[A-Za-z][A-Za-z0-9_-]{1,31}$/;
+
+/**
+ * Detecta identificadores dummy alfanuméricos para WhatsApp con privacidad (ej: WA1, WA2).
+ * @param {string} raw
+ * @returns {boolean}
+ */
+export function isDummyWaPhone(raw) {
+  if (raw == null) return false;
+  return WA_DUMMY_RE.test(String(raw).trim());
+}
+
 /**
  * Validacion patrón estándar para EDICION: si el valor no cambio desde el
  * valor inicial cargado del lead, permitimos guardar aunque sea junk legacy
@@ -119,14 +131,29 @@ export function validatePhoneOnBlur(raw) {
  * Caso 2: valor unchanged + legacy invalido → valid=true, warning="..." (amber, no rojo).
  * Caso 3: valor cambiado → validacion estricta normal.
  */
-export function normalizePhonePEEdit(raw, initial) {
+export function normalizePhonePEEdit(raw, initial, { allowDummy = false } = {}) {
   const rawStr = String(raw ?? '').trim();
   const initStr = String(initial ?? '').trim();
   const rawDigits = rawStr.replace(/\D+/g, '');
   const initDigits = initStr.replace(/\D+/g, '');
 
   // Campo unchanged respecto al inicial cargado.
-  const unchanged = initDigits && rawDigits === initDigits;
+  const unchanged = Boolean(
+    (rawStr && rawStr === initStr) ||
+    (initDigits.length >= 7 && rawDigits === initDigits)
+  );
+
+  if (isDummyWaPhone(rawStr)) {
+    if (allowDummy || unchanged) {
+      return { valid: true, normalized: /^wa\d+$/i.test(rawStr) ? rawStr.toUpperCase() : rawStr, error: null, warning: null };
+    }
+    return {
+      valid: false,
+      normalized: null,
+      error: 'Solo administradores pueden usar identificadores dummy (ej: WA1).',
+      warning: null,
+    };
+  }
 
   const result = normalizePhonePE(rawStr);
   if (result.valid) return { ...result, warning: null };

@@ -406,6 +406,16 @@ def create_contacto_v2(
                     """,
                     (str(data.fecha_proxima_accion).strip(), lead_id),
                 )
+            from app.services.recovered_leads_service import maybe_promote_recovered_leads
+            maybe_promote_recovered_leads(
+                cur,
+                lead_id,
+                estado_id=data.nuevo_estado_id,
+                has_cita=bool(es_cita or (data.fecha_cita and str(data.fecha_cita).strip())),
+                has_proxima_accion=bool(data.fecha_proxima_accion and str(data.fecha_proxima_accion).strip()),
+                user=current_user,
+                origen="agenda_cita",
+            )
             cur.execute(
                 "UPDATE crm.leads SET updated_at = NOW() WHERE id = %s",
                 (lead_id,),

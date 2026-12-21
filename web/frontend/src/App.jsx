@@ -195,7 +195,15 @@ export default function App() {
                 path="leads"
                 element={
                   <PermissionRoute permission="leads.view" legacyRoles={['admin', 'supervisor', 'asesor']} menuKey="leads">
-                    <Leads />
+                    <Leads initialCartera="regulares" />
+                  </PermissionRoute>
+                }
+              />
+              <Route
+                path="leads-recuperados"
+                element={
+                  <PermissionRoute permission="leads.view" legacyRoles={['admin', 'supervisor', 'asesor']} menuKey="leads_recuperados">
+                    <Leads initialCartera="recuperados" />
                   </PermissionRoute>
                 }
               />

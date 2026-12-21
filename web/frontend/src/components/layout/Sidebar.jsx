@@ -19,6 +19,7 @@ import { SIDEBAR_MENU_ITEMS, isMenuItemVisible, groupMenuItemsByCategory } from 
 const MENU_ICONS = {
   inicio: Home,
   leads: Users2,
+  leads_recuperados: RotateCcw,
   agenda: CalendarDays,
   movilidad: Car,
   inventario_lotes: Calculator,

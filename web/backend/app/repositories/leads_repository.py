@@ -224,11 +224,16 @@ _LIST_COLUMNS = """
         ORDER BY c.created_at DESC, c.id DESC
         LIMIT 1
     ) AS cita_estado_color,
-    -- Reciclaje / Bolsa TMK
+    -- Reciclaje / Bolsa TMK y Cartera de Leads Recuperados (V143)
     l.es_reciclado,
     l.origen_reciclaje,
     l.fecha_reciclaje::text AS fecha_reciclaje,
     l.lote_reciclaje_id::text AS lote_reciclaje_id,
+    COALESCE(l.es_recuperado, FALSE) AS es_recuperado,
+    l.origen_recuperacion,
+    l.fecha_recuperacion::text AS fecha_recuperacion,
+    COALESCE(l.promovido_a_cartera, FALSE) AS promovido_a_cartera,
+    l.fecha_promocion_cartera::text AS fecha_promocion_cartera,
     -- Origen Históricos
     (
         EXISTS (

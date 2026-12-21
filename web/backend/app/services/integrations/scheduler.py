@@ -403,7 +403,12 @@ async def _notif_coalescer_loop() -> None:
 async def _run_sla_cycle() -> None:
     """Ejecuta el chequeo periódico de SLA (15m y 24h), recordatorios de llamadas/citas y automatizaciones de flujo en un thread."""
     def _do_cycle():
-        from app.services import sla_service, lead_automation_service, call_reminder_service
+        from app.services import (
+            sla_service,
+            lead_automation_service,
+            call_reminder_service,
+            recovered_leads_service,
+        )
         try:
             sla_service.check_sla_alerts()
         except Exception as exc:  # noqa: BLE001
@@ -423,6 +428,11 @@ async def _run_sla_cycle() -> None:
             lead_automation_service.procesar_chocolateo_no_contesto()
         except Exception as exc:  # noqa: BLE001
             logger.warning("scheduler chocolateo: error en ciclo: %s", exc)
+
+        try:
+            recovered_leads_service.procesar_retencion_leads_recuperados()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("scheduler recuperados-retencion: error en ciclo: %s", exc)
 
     await asyncio.to_thread(_do_cycle)
 

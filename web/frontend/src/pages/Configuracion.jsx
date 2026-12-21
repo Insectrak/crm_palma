@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCircle, XCircle, Loader, RefreshCw, Database, Zap, Bot, Server, Mail, Settings, Lock, Users, Eye, EyeOff, Tag, Tags, Pencil, Trash2, Plus, Check, X as XIcon, UserCheck, ArrowRightLeft, MessageSquare, Globe, GripVertical, Palette, Upload, Building2, Image as ImageIcon, MessageCircle, Wand2, Hand, Megaphone, Phone, Star, KeyRound, Shield, ShieldCheck, Building, AlertTriangle, AlertCircle, Thermometer, Search, ChevronRight, ChevronDown, Sparkles, Calendar, MapPin, GitMerge, Moon, Sun, Info, BellRing, LayoutDashboard, Clock, Play } from 'lucide-react'
+import { CheckCircle, XCircle, Loader, RefreshCw, RotateCcw, Database, Zap, Bot, Server, Mail, Settings, Lock, Users, Eye, EyeOff, Tag, Tags, Pencil, Trash2, Plus, Check, X as XIcon, UserCheck, ArrowRightLeft, MessageSquare, Globe, GripVertical, Palette, Upload, Building2, Image as ImageIcon, MessageCircle, Wand2, Hand, Megaphone, Phone, Star, KeyRound, Shield, ShieldCheck, Building, AlertTriangle, AlertCircle, Thermometer, Search, ChevronRight, ChevronDown, Sparkles, Calendar, MapPin, GitMerge, Moon, Sun, Info, BellRing, LayoutDashboard, Clock, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import Switch from '@/components/ui/switch'
 import ConfirmDialog from '@/components/shared/ConfirmDialog'
@@ -51,6 +51,7 @@ const TABS = [
   { id: 'estados', group: 'pipeline', label: 'Estados y subestados', icon: Tag, roles: ['admin', 'supervisor'], description: 'Estados configurables del ciclo de venta y subestados por etapa.' },
   { id: 'automatizaciones', group: 'pipeline', label: 'Automatización de estados', icon: Zap, roles: ['admin'], description: 'Reglas automáticas de cambio de estado por llamadas, WhatsApp o tiempo transcurrido.' },
   { id: 'chocolateo', group: 'pipeline', label: 'Reglamento Automático de estados', icon: RefreshCw, roles: ['admin'], description: 'Retiro y reasignación automática tras X días (ej. 30 días / 1 mes) en "No contestó", conservando el historial.' },
+  { id: 'recuperados_retencion', group: 'pipeline', label: 'Retención Leads Recuperados', icon: RotateCcw, roles: ['admin'], description: 'Límite configurable de permanencia en Leads Recuperados (por defecto 3 meses) antes de retornar a la Bolsa TMK.' },
   { id: 'calidad', group: 'pipeline', label: 'Calidad', icon: Thermometer, roles: ['admin'], description: 'Clasificación de calidad de los leads.' },
   { id: 'fuentes', group: 'pipeline', label: 'Fuentes', icon: Globe, roles: ['admin'], description: 'Glosario cerrado oficial de orígenes (solo Marketing / Gerencia Comercial).' },
   { id: 'campanas', group: 'pipeline', label: 'Campañas', icon: Megaphone, roles: ['admin', 'supervisor'], description: 'Campañas de marketing asociadas a los leads.' },
@@ -6849,6 +6850,296 @@ function ChocolateoConfigSection() {
 }
 
 
+/**
+ * RecuperadosRetencionConfigSection — Límite configurable de tiempo en Leads Recuperados
+ * (por defecto 3 meses) antes de devolver automáticamente a Bolsa TMK si no avanzaron.
+ */
+function RecuperadosRetencionConfigSection() {
+  const [config, setConfig] = useState(null)
+  const [estados, setEstados] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
+  const [running, setRunning] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const [previewData, setPreviewData] = useState(null)
+  const [runResult, setRunResult] = useState(null)
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setMsg(null)
+    try {
+      const res = await api.get('/api/settings/recuperados-retencion')
+      setConfig(res.data?.config || {
+        enabled: true,
+        valor_tiempo: 3,
+        unidad_tiempo: 'meses',
+        solo_sin_actividad_reciente: false,
+        estado_destino_id: null,
+        respetar_gestion_admin: true,
+      })
+      setEstados(res.data?.estados || [])
+    } catch {
+      setMsg({ tipo: 'err', texto: 'No se pudo cargar la regla de retención de Leads Recuperados.' })
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
+  const handleSave = async () => {
+    setSaving(true)
+    setMsg(null)
+    setRunResult(null)
+    try {
+      const res = await api.put('/api/settings/recuperados-retencion', config)
+      if (res.data?.config) setConfig(res.data.config)
+      setMsg({ tipo: 'ok', texto: 'Regla de retención de Leads Recuperados guardada correctamente.' })
+      setTimeout(() => setMsg(null), 5000)
+    } catch (err) {
+      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'No se pudo guardar la configuración.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handlePreview = async () => {
+    setPreviewing(true)
+    setMsg(null)
+    try {
+      await api.put('/api/settings/recuperados-retencion', config)
+      const res = await api.post('/api/settings/recuperados-retencion/preview')
+      setPreviewData(res.data)
+    } catch (err) {
+      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'Error al simular leads vencidos.' })
+    } finally {
+      setPreviewing(false)
+    }
+  }
+
+  const handleRunNow = async () => {
+    if (!window.confirm('¿Deseas evaluar ahora y devolver a Bolsa TMK los leads recuperados que cumplieron el tiempo límite?')) return
+    setRunning(true)
+    setMsg(null)
+    setRunResult(null)
+    try {
+      await api.put('/api/settings/recuperados-retencion', config)
+      const res = await api.post('/api/settings/recuperados-retencion/run-now')
+      setRunResult(res.data)
+      if (res.data?.enabled === false) {
+        setMsg({ tipo: 'err', texto: 'La regla está pausada. Activa el interruptor y vuelve a ejecutar.' })
+      } else {
+        setMsg({ tipo: 'ok', texto: `Regla ejecutada. Leads devueltos a Bolsa TMK: ${res.data?.total_movidos ?? 0}.` })
+      }
+      setPreviewData(null)
+    } catch (err) {
+      setMsg({ tipo: 'err', texto: err.response?.data?.detail || 'Error al ejecutar la regla de retorno a Bolsa TMK.' })
+    } finally {
+      setRunning(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16 gap-2 text-gray-500">
+        <Loader size={18} className="animate-spin text-amber-500" />
+        <span className="text-sm">Cargando regla de retención de Leads Recuperados...</span>
+      </div>
+    )
+  }
+
+  const isEnabled = Boolean(config?.enabled)
+  const valor = config?.valor_tiempo || 3
+  const unidadTxt = config?.unidad_tiempo === 'dias'
+    ? (valor === 1 ? 'día' : 'días')
+    : (valor === 1 ? 'mes' : 'meses')
+
+  return (
+    <div className="max-w-4xl space-y-6 animate-fadeIn">
+      <div>
+        <div className="flex items-center gap-2">
+          <RotateCcw size={20} className="text-amber-600" />
+          <h2 className="text-base font-semibold text-gray-900">Límite de permanencia en Leads Recuperados → Bolsa TMK</h2>
+        </div>
+        <p className="text-xs text-gray-500 mt-1">
+          Controla cuánto tiempo pueden permanecer los leads asignados desde Bolsa TMK, Históricos o Datos Inactivos
+          dentro de <strong>Leads Recuperados</strong>. Si cumplen el plazo (por defecto <strong>3 meses</strong>) sin lograr
+          Cita, Seguimiento u Oportunidad Futura, regresan automáticamente a la <strong>Bolsa TMK</strong> sin asesor asignado.
+        </p>
+      </div>
+
+      <MsgBox msg={msg} />
+
+      {/* Interruptor principal */}
+      <div className={`p-5 rounded-2xl border transition-all ${isEnabled
+        ? 'bg-emerald-50/50 border-emerald-200'
+        : 'bg-amber-50/40 border-amber-200'
+        }`}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className={`w-2.5 h-2.5 rounded-full ${isEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+              <span className="text-sm font-semibold text-gray-900">
+                Regla de retorno automático: {isEnabled ? 'ACTIVA' : 'PAUSADA'}
+              </span>
+            </div>
+            <p className="text-xs text-gray-600">
+              {isEnabled
+                ? `Los leads recuperados que cumplan ≥ ${valor} ${unidadTxt} sin avanzar a cartera regular regresarán automáticamente a Bolsa TMK.`
+                : 'Ningún lead recuperado retornará automáticamente a Bolsa TMK mientras esta regla esté pausada.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs font-medium text-gray-600">{isEnabled ? 'Activada' : 'Pausada'}</span>
+            <Switch
+              checked={isEnabled}
+              onChange={() => setConfig(prev => ({ ...prev, enabled: !prev.enabled }))}
+              ariaLabel="Activar regla de retención en Leads Recuperados"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Plazo y comportamiento */}
+      <div className="border border-gray-100 rounded-2xl p-5 bg-white shadow-xs space-y-4">
+        <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
+          <Clock size={16} className="text-amber-600" />
+          <h3 className="text-sm font-semibold text-gray-800">Plazo máximo y retorno a Bolsa TMK</h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="text-xs font-semibold text-gray-700 block mb-1">
+              Tiempo máximo en Leads Recuperados
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={3650}
+                value={config?.valor_tiempo ?? 3}
+                onChange={(e) => setConfig(prev => ({ ...prev, valor_tiempo: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
+                className="w-24 text-sm font-semibold text-center px-3 py-2 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <select
+                value={config?.unidad_tiempo || 'meses'}
+                onChange={(e) => setConfig(prev => ({ ...prev, unidad_tiempo: e.target.value }))}
+                className="text-sm px-3 py-2 rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              >
+                <option value="meses">Meses (por defecto: 3 meses)</option>
+                <option value="dias">Días calendario</option>
+              </select>
+            </div>
+            <p className="text-[11px] text-gray-400 mt-1">
+              Se cuenta desde que el lead fue asignado o restaurado en Leads Recuperados.
+            </p>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-gray-700 block mb-1">
+              Estado destino al volver a Bolsa TMK
+            </label>
+            <select
+              value={config?.estado_destino_id || ''}
+              onChange={(e) => setConfig(prev => ({ ...prev, estado_destino_id: e.target.value ? Number(e.target.value) : null }))}
+              className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              <option value="">Automático ("No contesta / Bolsa de reciclaje")</option>
+              {estados.map(est => (
+                <option key={est.id} value={est.id}>{est.nombre}</option>
+              ))}
+            </select>
+            <p className="text-[11px] text-gray-400 mt-1">
+              Al retornar, se libera el asesor asignado y el lead queda disponible nuevamente en Bolsa TMK.
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-2.5 pt-2 border-t border-gray-100">
+          <label className="flex items-start gap-2.5 text-xs text-gray-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(config?.solo_sin_actividad_reciente)}
+              onChange={(e) => setConfig(prev => ({ ...prev, solo_sin_actividad_reciente: e.target.checked }))}
+              className="mt-0.5 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+            />
+            <span>
+              <strong>Reiniciar conteo si hubo contacto reciente:</strong> si está marcado, el plazo se mide desde la última llamada/contacto efectivo; si no, aplica el límite estricto desde el ingreso a Recuperados.
+            </span>
+          </label>
+
+          <label className="flex items-start gap-2.5 text-xs text-gray-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={config?.respetar_gestion_admin !== false}
+              onChange={(e) => setConfig(prev => ({ ...prev, respetar_gestion_admin: e.target.checked }))}
+              className="mt-0.5 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+            />
+            <span>
+              <strong>Respetar Gestión Especial por Administración:</strong> excluye leads marcados manualmente con bypass administrativo.
+            </span>
+          </label>
+        </div>
+      </div>
+
+      {previewData && (
+        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+          <div className="font-semibold text-slate-800 flex items-center justify-between">
+            <span>
+              Vista previa (≥ {previewData.valor_tiempo} {previewData.unidad_tiempo}): {previewData.total_candidatos} lead(s) vencido(s) → {previewData.estado_destino_nombre}
+            </span>
+          </div>
+          {previewData.muestra?.length > 0 ? (
+            <div className="max-h-48 overflow-y-auto border rounded-lg bg-white divide-y">
+              {previewData.muestra.map(l => (
+                <div key={l.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold">#{l.id} {`${l.nombres || ''} ${l.apellidos || ''}`.trim() || 'Sin nombre'}</span>
+                    <span className="text-gray-400 ml-2">{l.telefono}</span>
+                  </div>
+                  <div className="text-right text-[11px] text-gray-500">
+                    <span>{l.estado_nombre}</span> · <span>Asesor: {l.asesor_nombre || '—'}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-gray-500">No hay leads en Leads Recuperados que hayan superado el plazo configurado.</p>
+          )}
+        </div>
+      )}
+
+      {runResult && runResult.enabled !== false && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+          Vencidos evaluados: <b>{runResult.total_candidatos ?? 0}</b> · Devueltos a Bolsa TMK ({runResult.estado_destino_nombre}): <b>{runResult.total_movidos ?? 0}</b>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" onClick={handlePreview} disabled={previewing || running || saving} className="gap-2 text-xs">
+            {previewing ? <Loader size={14} className="animate-spin" /> : <Eye size={14} className="text-slate-600" />}
+            Simular vencidos hoy
+          </Button>
+          <Button type="button" variant="outline" onClick={handleRunNow} disabled={running || previewing || saving} className="gap-2 text-xs">
+            {running ? <Loader size={14} className="animate-spin" /> : <Play size={14} className="text-amber-600" />}
+            Ejecutar retorno ahora
+          </Button>
+        </div>
+
+        <Button type="button" onClick={handleSave} disabled={saving || running} className="gap-2">
+          {saving ? <Loader size={14} className="animate-spin" /> : <CheckCircle size={15} />}
+          {saving ? 'Guardando...' : 'Guardar regla'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+
 export default function Configuracion() {
   const { user } = useAuthStore()
   const { isDark, setTheme } = useThemeStore()
@@ -7116,6 +7407,7 @@ export default function Configuracion() {
     panel_jefatura: 'config.manage',
     automatizaciones: 'config.manage',
     chocolateo: 'config.manage',
+    recuperados_retencion: 'config.manage',
   }
   // V089 — Algunos tabs requieren un permiso explícito incluso si no tienen
   // `t.roles` restrictivo (es decir, "todos los autenticados pueden verlo
@@ -7324,6 +7616,9 @@ export default function Configuracion() {
 
             {/* ============ CHOCOLATEO AUTOMÁTICO (admin) ============ */}
             {tab === 'chocolateo' && isStrictAdmin && <ChocolateoConfigSection />}
+
+            {/* ============ RETENCIÓN LEADS RECUPERADOS (admin) ============ */}
+            {tab === 'recuperados_retencion' && isStrictAdmin && <RecuperadosRetencionConfigSection />}
 
             {/* ============ ESTADOS DE CITA (admin/supervisor) — V042 ============ */}
             {tab === 'cita_estados' && isAdmin && (

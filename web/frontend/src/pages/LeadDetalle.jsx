@@ -23,7 +23,7 @@ import { canReadField, canEditField, hasPermission } from '@/lib/permissions'
 import api from '@/lib/api'
 import { fireAssignmentChanged } from '@/lib/events'
 import { buildTeamGroups, flattenGroups } from '@/lib/teamGroups'
-import { normalizePhonePEEdit } from '@/lib/phone'
+import { normalizePhonePEEdit, isDummyWaPhone } from '@/lib/phone'
 import CambioEstadoModal, { isEstadoSeguimiento, isEstadoVisitaProyecto, isEstadoPerdido, isEstadoMatricula, isEstadoOportunidadFutura, MOTIVOS_PERDIDA_OPCIONES, ACCIONES_OPORTUNIDAD_FUTURA_OPCIONES, requiresFormularioEspecifico } from '@/components/leads/CambioEstadoModal'
 import FichaTecnicaCard from '@/components/leads/FichaTecnicaCard'
 import ExpedienteLegalCard from '@/components/leads/ExpedienteLegalCard'
@@ -1669,6 +1669,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
   // Si tampoco puede leer, el field se oculta entero (el value ya viene
   // enmascarado del backend, asi que no hay leak por defaults).
   const { user: _editUser } = useAuthStore()
+  const _isAdminEdit = _editUser?.role === 'admin'
   const _canReadTelefono = canReadField(_editUser, 'leads', 'telefono')
   const _canEditTelefono = canEditField(_editUser, 'leads', 'telefono')
   const _canReadEmail = canReadField(_editUser, 'leads', 'email')
@@ -1778,7 +1779,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
   // Sin esto el usuario veria el border gris hasta hacer submit fallido.
   useEffect(() => {
     if (form.telefono && form.telefono.trim()) {
-      const r = normalizePhonePEEdit(form.telefono, _origTelefono.current)
+      const r = normalizePhonePEEdit(form.telefono, _origTelefono.current, { allowDummy: _isAdminEdit })
       setFieldWarnings(p => ({ ...p, telefono: r.warning || undefined }))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1808,7 +1809,7 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
     // Bloqueamos solo cuando el usuario tipea un valor NUEVO invalido.
     let normalizedPhone = form.telefono
     if (form.telefono && form.telefono.trim()) {
-      const r = normalizePhonePEEdit(form.telefono, _origTelefono.current)
+      const r = normalizePhonePEEdit(form.telefono, _origTelefono.current, { allowDummy: _isAdminEdit })
       if (!r.valid) {
         errors.telefono = r.error || 'Número de teléfono inválido.'
       } else {
@@ -2001,29 +2002,77 @@ function EditLeadForm({ lead, estados, subestados = [], sedes = [], onSave, onCa
         <div className="grid grid-cols-2 gap-3 mb-3">
           {_canReadTelefono && (
             <div>
-              <Label className="text-xs">Teléfono</Label>
-              <div className="flex mt-1">
-                <span className="inline-flex items-center px-3 text-sm rounded-l-md border border-r-0 border-gray-200 bg-gray-50 text-gray-500 font-mono select-none">
-                  +51
-                </span>
-                <input
-                  type="tel"
-                  value={form.telefono.replace(/^\+?51/, '')}
-                  onChange={e => {
-                    const digits = e.target.value.replace(/\D/g, '').slice(0, 9)
-                    setForm(p => ({ ...p, telefono: digits ? '+51' + digits : '' }))
-                    if (fieldErrors.telefono) setFieldErrors(p => ({ ...p, telefono: undefined }))
-                    if (fieldWarnings.telefono) setFieldWarnings(p => ({ ...p, telefono: undefined }))
-                  }}
-                  placeholder="987 654 321"
-                  maxLength={9}
-                  disabled={!_canEditTelefono}
-                  className={`flex-1 min-w-0 border rounded-r-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed ${fieldErrors.telefono ? 'border-red-400'
-                      : fieldWarnings.telefono ? 'border-amber-400'
-                        : 'border-gray-200'
-                    }`}
-                />
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">
+                  {isDummyWaPhone(form.telefono) ? 'Identificador WhatsApp (sin número)' : 'Teléfono'}
+                </Label>
+                {_canEditTelefono && isDummyWaPhone(form.telefono) && (
+                  <button
+                    type="button"
+                    onClick={() => setForm(p => ({ ...p, telefono: '' }))}
+                    className="text-[11px] font-medium text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
+                  >
+                    Cambiar a número real
+                  </button>
+                )}
+                {_canEditTelefono && !isDummyWaPhone(form.telefono) && _isAdminEdit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      api.get('/api/leads/next-wa-dummy')
+                        .then(res => setForm(p => ({ ...p, telefono: res.data?.codigo || 'WA1' })))
+                        .catch(() => setForm(p => ({ ...p, telefono: 'WA1' })))
+                      setFieldErrors(p => ({ ...p, telefono: undefined }))
+                      setFieldWarnings(p => ({ ...p, telefono: undefined }))
+                    }}
+                    className="text-[11px] font-medium text-amber-700 hover:text-amber-900 underline cursor-pointer"
+                  >
+                    Sin número (WA privado)
+                  </button>
+                )}
               </div>
+              {isDummyWaPhone(form.telefono) ? (
+                <div className="flex mt-1">
+                  <span className="inline-flex items-center px-2.5 text-[11px] font-semibold rounded-l-md border border-r-0 border-amber-300 bg-amber-50 text-amber-800 select-none">
+                    WA Privado
+                  </span>
+                  <input
+                    type="text"
+                    value={form.telefono}
+                    onChange={e => {
+                      const clean = e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32).toUpperCase()
+                      setForm(p => ({ ...p, telefono: clean }))
+                      if (fieldErrors.telefono) setFieldErrors(p => ({ ...p, telefono: undefined }))
+                    }}
+                    disabled={!_canEditTelefono || !_isAdminEdit}
+                    placeholder="WA1"
+                    className="flex-1 min-w-0 border border-amber-300 rounded-r-md px-3 py-1.5 text-sm font-mono uppercase bg-amber-50/30 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
+                  />
+                </div>
+              ) : (
+                <div className="flex mt-1">
+                  <span className="inline-flex items-center px-3 text-sm rounded-l-md border border-r-0 border-gray-200 bg-gray-50 text-gray-500 font-mono select-none">
+                    +51
+                  </span>
+                  <input
+                    type="tel"
+                    value={form.telefono.replace(/^\+?51/, '')}
+                    onChange={e => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 9)
+                      setForm(p => ({ ...p, telefono: digits ? '+51' + digits : '' }))
+                      if (fieldErrors.telefono) setFieldErrors(p => ({ ...p, telefono: undefined }))
+                      if (fieldWarnings.telefono) setFieldWarnings(p => ({ ...p, telefono: undefined }))
+                    }}
+                    placeholder="987 654 321"
+                    maxLength={9}
+                    disabled={!_canEditTelefono}
+                    className={`flex-1 min-w-0 border rounded-r-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed ${fieldErrors.telefono ? 'border-red-400'
+                        : fieldWarnings.telefono ? 'border-amber-400'
+                          : 'border-gray-200'
+                      }`}
+                  />
+                </div>
+              )}
               {!_canEditTelefono && (
                 <p className="text-[10px] text-gray-400 mt-0.5">Tu rol no puede editar este campo.</p>
               )}
@@ -3318,13 +3367,22 @@ export default function LeadDetalle() {
               scrollear al detalle. Mailto/tel: usan los handlers nativos del SO. */}
           <div className="flex items-center gap-3 mt-1 flex-wrap text-xs">
             {lead.telefono && (
-              <a
-                href={`tel:${lead.telefono}`}
-                className="inline-flex items-center gap-1 text-gray-600 hover:text-indigo-600 font-mono transition-colors"
-                title="Llamar"
-              >
-                <Phone size={11} /> {lead.telefono}
-              </a>
+              isDummyWaPhone(lead.telefono) ? (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-mono font-semibold"
+                  title="WhatsApp con privacidad activada (sin número telefónico visible)"
+                >
+                  <Lock size={10} /> {lead.telefono} · WA Privado
+                </span>
+              ) : (
+                <a
+                  href={`tel:${lead.telefono}`}
+                  className="inline-flex items-center gap-1 text-gray-600 hover:text-indigo-600 font-mono transition-colors"
+                  title="Llamar"
+                >
+                  <Phone size={11} /> {lead.telefono}
+                </a>
+              )
             )}
             {lead.email && (
               <a
@@ -3350,10 +3408,12 @@ export default function LeadDetalle() {
             variant="outline"
             size="sm"
             onClick={openWaModal}
-            disabled={waConfigured === false}
+            disabled={waConfigured === false || isDummyWaPhone(lead.telefono)}
             className="gap-1.5 border-green-200 text-green-700 hover:bg-green-50 hover:text-green-800 disabled:opacity-50 disabled:cursor-not-allowed"
             title={
-              waConfigured === false
+              isDummyWaPhone(lead.telefono)
+                ? 'Este lead tiene privacidad activada en WhatsApp (sin número visible).'
+                : waConfigured === false
                 ? (user?.role === 'admin'
                   ? 'WhatsApp no esta conectado. Ve a Integraciones para configurar tu WABA.'
                   : 'WhatsApp no esta conectado. Pide al admin que configure la WABA en Integraciones.')

@@ -1429,3 +1429,55 @@ def run_chocolateo_now(admin: TokenData = Depends(require_admin)):
     """Ejecuta manualmente un ciclo de Chocolateo automático (aun si está en pausa o activo)."""
     from app.services.lead_automation_service import procesar_chocolateo_no_contesto
     return procesar_chocolateo_no_contesto(force=False)
+
+
+# ─── Configuración de límite de tiempo en Leads Recuperados → Bolsa TMK ─────
+
+class RecuperadosRetencionConfigPayload(BaseModel):
+    enabled: bool = True
+    valor_tiempo: int = 3
+    unidad_tiempo: str = "meses"
+    solo_sin_actividad_reciente: bool = False
+    estado_destino_id: Optional[int] = None
+    respetar_gestion_admin: bool = True
+
+
+@router.get("/recuperados-retencion")
+def get_recuperados_retencion_settings(admin: TokenData = Depends(require_admin)):
+    """Retorna la regla configurable de retención en Leads Recuperados y los estados del CRM."""
+    from app.services.recovered_leads_service import get_recuperados_retencion_config
+    from app.database import get_db
+    from psycopg2.extras import RealDictCursor
+
+    with get_db() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            config = get_recuperados_retencion_config(cur)
+            cur.execute("SELECT id, nombre, color_hex, es_final, orden FROM crm.estados_lead ORDER BY orden ASC, id ASC")
+            estados = cur.fetchall() or []
+
+    return {"config": config, "estados": estados}
+
+
+@router.put("/recuperados-retencion")
+def save_recuperados_retencion_settings(
+    payload: RecuperadosRetencionConfigPayload,
+    admin: TokenData = Depends(require_admin),
+):
+    """Guarda la regla configurable de límite de tiempo en Leads Recuperados."""
+    from app.services.recovered_leads_service import save_recuperados_retencion_config
+    saved = save_recuperados_retencion_config(payload.model_dump())
+    return {"ok": True, "config": saved}
+
+
+@router.post("/recuperados-retencion/preview")
+def preview_recuperados_retencion_settings(admin: TokenData = Depends(require_admin)):
+    """Previsualiza los leads en Leads Recuperados que exceden el límite configurado."""
+    from app.services.recovered_leads_service import preview_recuperados_vencidos
+    return preview_recuperados_vencidos(limit=25)
+
+
+@router.post("/recuperados-retencion/run-now")
+def run_recuperados_retencion_now(admin: TokenData = Depends(require_admin)):
+    """Ejecuta manualmente un ciclo de retorno a Bolsa TMK para leads recuperados vencidos."""
+    from app.services.recovered_leads_service import procesar_retencion_leads_recuperados
+    return procesar_retencion_leads_recuperados(force=False)

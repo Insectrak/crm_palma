@@ -345,6 +345,13 @@ def _promote_historico_to_crm(
             SET asesor_id = %s::uuid,
                 fuente_id = COALESCE(%s, fuente_id),
                 activo = TRUE,
+                es_recuperado = TRUE,
+                origen_recuperacion = 'bolsa_historicos',
+                fecha_recuperacion = NOW(),
+                promovido_a_cartera = FALSE,
+                fecha_promocion_cartera = NULL,
+                promovido_por = NULL,
+                reassigned_at = NOW(),
                 updated_at = NOW()
             WHERE id = %s
             RETURNING id
@@ -394,6 +401,7 @@ def _promote_historico_to_crm(
             nombres, apellidos, telefono, email, dni,
             ciudad, trabajo, campana, proyecto,
             referido_por, codigo_convenio, observaciones,
+            es_recuperado, origen_recuperacion, fecha_recuperacion, reassigned_at,
             created_at, activo
         )
         VALUES (
@@ -401,6 +409,7 @@ def _promote_historico_to_crm(
             %s, %s, %s, %s, %s,
             %s, %s, %s, %s,
             %s, %s, %s,
+            TRUE, 'bolsa_historicos', NOW(), NOW(),
             %s, TRUE
         )
         RETURNING id

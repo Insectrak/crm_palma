@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api/leads-inactivos", tags=["Leads Inactivos"])
 class RestaurarLeadsRequest(BaseModel):
     ids: List[int]
     nuevo_estado_id: Optional[int] = None
+    asesor_id: Optional[str] = None
 
     @field_validator("ids", mode="before")
     @classmethod
@@ -256,11 +257,14 @@ def restaurar_leads(
     admin: TokenData = Depends(require_admin),
 ):
     """
-    Restaura uno o varios leads marcándolos como activos (activo = TRUE).
-    Opcionalmente permite asignarles un nuevo estado en el proceso.
+    Restaura uno o varios leads marcándolos como activos (activo = TRUE)
+    y clasificándolos en la cartera de Leads Recuperados (bolsa_inactivos).
+    Opcionalmente permite asignarles un nuevo estado y/o asesor en el proceso.
     """
     if not data.ids:
         raise HTTPException(status_code=400, detail="Debes proporcionar al menos un ID de lead.")
+
+    target_asesor_id = (data.asesor_id or "").strip() or None
 
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -270,30 +274,88 @@ def restaurar_leads(
                 if not cur.fetchone():
                     raise HTTPException(status_code=404, detail="El nuevo estado especificado no existe.")
 
+            if target_asesor_id:
                 cur.execute(
-                    """
-                    UPDATE crm.leads
-                    SET activo = TRUE, estado_id = %s, updated_at = NOW()
-                    WHERE id = ANY(%s) AND activo = FALSE
-                    RETURNING id
-                    """,
-                    (data.nuevo_estado_id, data.ids),
+                    "SELECT id FROM auth.users WHERE id = %s::uuid AND is_active = TRUE",
+                    (target_asesor_id,),
                 )
-            else:
-                cur.execute(
-                    """
-                    UPDATE crm.leads
-                    SET activo = TRUE, updated_at = NOW()
-                    WHERE id = ANY(%s) AND activo = FALSE
-                    RETURNING id
-                    """,
-                    (data.ids,),
-                )
+                if not cur.fetchone():
+                    raise HTTPException(status_code=404, detail="El asesor seleccionado no existe o está inactivo.")
+
+            cur.execute(
+                "SELECT id, asesor_id::text FROM crm.leads WHERE id = ANY(%s) AND activo = FALSE",
+                (data.ids,),
+            )
+            prev_rows = cur.fetchall()
+            prev_asesor_map = {r[0]: r[1] for r in prev_rows}
+
+            set_parts = [
+                "activo = TRUE",
+                "es_recuperado = TRUE",
+                "origen_recuperacion = 'bolsa_inactivos'",
+                "fecha_recuperacion = NOW()",
+                "promovido_a_cartera = FALSE",
+                "fecha_promocion_cartera = NULL",
+                "promovido_por = NULL",
+                "atencion_prioritaria = TRUE",
+                "updated_at = NOW()",
+            ]
+            params = []
+
+            if data.nuevo_estado_id is not None:
+                set_parts.append("estado_id = %s")
+                params.append(data.nuevo_estado_id)
+
+            if target_asesor_id:
+                set_parts.append("previous_asesor_id = COALESCE(asesor_id, previous_asesor_id)")
+                set_parts.append("asesor_id = %s::uuid")
+                set_parts.append("reassigned_at = NOW()")
+                params.append(target_asesor_id)
+
+            params.append(data.ids)
+            cur.execute(
+                f"""
+                UPDATE crm.leads
+                SET {', '.join(set_parts)}
+                WHERE id = ANY(%s) AND activo = FALSE
+                RETURNING id
+                """,
+                params,
+            )
             restaurados = [r[0] for r in cur.fetchall()]
+
+            if restaurados and target_asesor_id:
+                cur.execute(
+                    """
+                    UPDATE crm.wa_conversations
+                    SET asesor_id = %s::uuid
+                    WHERE lead_id = ANY(%s)
+                    """,
+                    (target_asesor_id, restaurados),
+                )
+                for lid in restaurados:
+                    cur.execute(
+                        """
+                        INSERT INTO crm.asignaciones_log (
+                            lead_id,
+                            asesor_anterior,
+                            asesor_nuevo,
+                            asignado_por,
+                            motivo
+                        ) VALUES (
+                            %s,
+                            %s::uuid,
+                            %s::uuid,
+                            %s::uuid,
+                            'bolsa_inactivos:restaurar'
+                        )
+                        """,
+                        (lid, prev_asesor_map.get(lid), target_asesor_id, admin.user_id),
+                    )
         conn.commit()
 
     return {
-        "message": f"Se restauraron {len(restaurados)} lead(s) exitosamente.",
+        "message": f"Se restauraron {len(restaurados)} lead(s) a Leads Recuperados exitosamente.",
         "restaurados": len(restaurados),
         "ids": restaurados,
     }

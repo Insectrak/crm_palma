@@ -27,6 +27,7 @@ export const SIDEBAR_MENU_ITEMS = [
   { key: 'chat', label: 'Chat', path: '/chat', group: 'daily', category: 'direct', permissionKey: 'chat.view', roles: null },
 
   // ── Operación Comercial ──────────────────────────────────────
+  { key: 'leads_recuperados', label: 'Leads Recuperados', path: '/leads-recuperados', group: 'daily', category: 'comercial', permissionKey: 'leads.view', roles: null },
   { key: 'movilidad', label: 'Control Movilidad', path: '/movilidad', group: 'daily', category: 'comercial', permissionKey: 'agenda.view', roles: null },
   { key: 'inventario_lotes', label: 'Inventario & Cotizador', path: '/inventario-lotes', group: 'daily', category: 'comercial', permissionKey: 'leads.view', roles: null },
   { key: 'llamadas', label: 'Llamadas', path: '/llamadas', group: 'daily', category: 'comercial', permissionKey: 'llamadas.view', roles: null },

@@ -390,6 +390,19 @@ def create_contacto(
                     (str(data.fecha_proxima_accion).strip(), lead_id),
                 )
 
+            # V144: Graduar lead recuperado a cartera regular si se registró cita,
+            # seguimiento o estado de avance comercial.
+            from app.services.recovered_leads_service import maybe_promote_recovered_leads
+            maybe_promote_recovered_leads(
+                cur,
+                lead_id,
+                estado_id=data.nuevo_estado_id,
+                has_cita=bool(es_cita or (data.fecha_cita and str(data.fecha_cita).strip())),
+                has_proxima_accion=bool(data.fecha_proxima_accion and str(data.fecha_proxima_accion).strip()),
+                user=current_user,
+                origen="registro_contacto",
+            )
+
             # Actualizar timestamp del lead
             cur.execute(
                 "UPDATE crm.leads SET updated_at = NOW() WHERE id = %s",
@@ -665,6 +678,17 @@ def update_contacto(
                     "[contactos] PATCH lead=%s nuevo_estado_id=%s aplicado al lead",
                     lead_id, data.nuevo_estado_id,
                 )
+
+            from app.services.recovered_leads_service import maybe_promote_recovered_leads
+            maybe_promote_recovered_leads(
+                cur,
+                lead_id,
+                estado_id=data.nuevo_estado_id,
+                has_cita=bool(data.fecha_cita and str(data.fecha_cita).strip()),
+                has_proxima_accion=bool(data.fecha_proxima_accion and str(data.fecha_proxima_accion).strip()),
+                user=current_user,
+                origen="actualizacion_contacto",
+            )
         conn.commit()
     return {"message": "Contacto actualizado"}
 

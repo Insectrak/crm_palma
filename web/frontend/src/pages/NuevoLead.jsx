@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import useAuthStore from '@/store/authStore'
 import useCrmStore from '@/store/crmStore'
 import api from '@/lib/api'
-import { normalizePhonePE } from '@/lib/phone'
+import { normalizePhonePE, isDummyWaPhone } from '@/lib/phone'
 import DuplicateBanner from '@/components/leads/DuplicateBanner'
 import { isEstadoMatricula, isEstadoSeguimiento, isEstadoPerdido, isEstadoOportunidadFutura, MOTIVOS_PERDIDA_OPCIONES, ACCIONES_OPORTUNIDAD_FUTURA_OPCIONES } from '@/components/leads/CambioEstadoModal'
 
@@ -17,6 +17,7 @@ export default function NuevoLead() {
   const { user } = useAuthStore()
   const { estados, fuentes, loadCatalogs } = useCrmStore()
   const role = user?.role || 'asesor'
+  const isAdmin = role === 'admin'
   const canAssign = role === 'admin' || role === 'supervisor'
 
   const [form, setForm] = useState({
@@ -43,6 +44,8 @@ export default function NuevoLead() {
   const [segundaVozOtro, setSegundaVozOtro] = useState('')
   const [phonePrefix, setPhonePrefix] = useState('+51')
   const [phoneLocal,  setPhoneLocal]  = useState('')
+  const [sinTelefono, setSinTelefono] = useState(false)
+  const [dummyPhone, setDummyPhone]   = useState('WA1')
   const [asesores, setAsesores]     = useState([])
   const [campanas, setCampanas]     = useState([])
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -147,7 +150,12 @@ export default function NuevoLead() {
     if (!form.nombres.trim() && !form.apellidos.trim()) {
       errors.nombres = 'Se requiere al menos nombre o apellido.'
     }
-    if (!form.telefono.trim()) {
+    if (isAdmin && sinTelefono) {
+      const code = (dummyPhone || '').trim()
+      if (code && !isDummyWaPhone(code)) {
+        errors.telefono = 'El código dummy debe iniciar con letras y tener al menos 2 caracteres (ej: WA1).'
+      }
+    } else if (!form.telefono.trim()) {
       errors.telefono = 'El teléfono es requerido.'
     } else {
       const result = normalizePhonePE(form.telefono)
@@ -222,6 +230,8 @@ export default function NuevoLead() {
       const qs = overrideActive ? `?allow_duplicate=true&duplicate_reason=${encodeURIComponent(overrideReason || '')}` : ''
       const res = await api.post(`/api/leads${qs}`, {
         ...form,
+        telefono: (isAdmin && sinTelefono) ? (dummyPhone.trim() || null) : form.telefono,
+        sin_telefono: Boolean(isAdmin && sinTelefono),
         fuente_id:    form.fuente_id ? parseInt(form.fuente_id) : null,
         estado_id:    form.estado_id ? parseInt(form.estado_id) : undefined,
         asesor_id:    form.asesor_id || null,
@@ -295,42 +305,105 @@ export default function NuevoLead() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-xs">Teléfono <span className="text-red-400">*</span></Label>
-                <div className="flex mt-1">
-                  <input
-                    type="text"
-                    value={phonePrefix}
-                    onChange={e => {
-                      // Permite editar el prefijo: solo + y dígitos, máx 4
-                      let v = e.target.value.replace(/[^\d+]/g, '').slice(0, 4)
-                      if (v && !v.startsWith('+')) v = '+' + v.replace(/\+/g, '')
-                      setPhonePrefix(v)
-                      setForm(p => ({ ...p, telefono: phoneLocal ? v + phoneLocal : '' }))
-                    }}
-                    className="w-16 text-center text-sm rounded-l-md border border-r-0 border-gray-200 bg-gray-50 text-gray-700 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    title="Código de país (editable)"
-                  />
-                  <input
-                    type="tel"
-                    value={phoneLocal}
-                    onChange={e => {
-                      // Limite duro segun prefijo: PE=9 (caso default).
-                      // Para otros países dejamos hasta 11 (Mexico, US).
-                      // Antes era 15 y aceptaba 13 dígitos sin error claro.
-                      const maxDigits = phonePrefix === '+51' ? 9 : 11
-                      const digits = e.target.value.replace(/\D/g, '').slice(0, maxDigits)
-                      setPhoneLocal(digits)
-                      const fullPhone = digits ? phonePrefix + digits : ''
-                      setForm(p => ({ ...p, telefono: fullPhone }))
-                      // V067: dispara check-duplicate debounced mientras tipea
-                      checkDuplicate('telefono', fullPhone)
-                    }}
-                    onBlur={() => checkDuplicate('telefono', form.telefono)}
-                    placeholder={phonePrefix === '+51' ? '987 654 321' : 'Solo dígitos'}
-                    maxLength={phonePrefix === '+51' ? 9 : 11}
-                    className={`flex-1 min-w-0 border border-gray-200 rounded-r-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${fieldErrors.telefono ? 'border-red-400' : ''}`}
-                  />
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs">
+                    {isAdmin && sinTelefono ? 'Identificador WhatsApp (sin número)' : <>Teléfono <span className="text-red-400">*</span></>}
+                  </Label>
+                  {isAdmin && (
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-800 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={sinTelefono}
+                        onChange={e => {
+                          const checked = e.target.checked
+                          setSinTelefono(checked)
+                          setFieldErrors(p => ({ ...p, telefono: undefined }))
+                          if (checked) {
+                            setDuplicateMatch(null)
+                            setDuplicateField(null)
+                            setOverrideActive(false)
+                            api.get('/api/leads/next-wa-dummy')
+                              .then(res => {
+                                const sug = res.data?.codigo || 'WA1'
+                                setDummyPhone(sug)
+                                setForm(p => ({ ...p, telefono: sug }))
+                              })
+                              .catch(() => {
+                                setForm(p => ({ ...p, telefono: dummyPhone || 'WA1' }))
+                              })
+                          } else {
+                            const restored = phoneLocal ? phonePrefix + phoneLocal : ''
+                            setForm(p => ({ ...p, telefono: restored }))
+                          }
+                        }}
+                        className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                      />
+                      <span>Sin número (WA privado)</span>
+                    </label>
+                  )}
                 </div>
+
+                {isAdmin && sinTelefono ? (
+                  <div className="mt-1 space-y-1">
+                    <div className="flex">
+                      <span className="inline-flex items-center px-2.5 text-[11px] font-semibold rounded-l-md border border-r-0 border-amber-300 bg-amber-50 text-amber-800 select-none">
+                        WA Privado
+                      </span>
+                      <input
+                        type="text"
+                        value={dummyPhone}
+                        onChange={e => {
+                          const clean = e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32).toUpperCase()
+                          setDummyPhone(clean)
+                          setForm(p => ({ ...p, telefono: clean }))
+                          if (clean) checkDuplicate('telefono', clean)
+                        }}
+                        onBlur={() => dummyPhone && checkDuplicate('telefono', dummyPhone)}
+                        placeholder="WA1"
+                        className={`flex-1 min-w-0 border border-amber-300 rounded-r-md px-3 py-1.5 text-sm font-mono uppercase bg-amber-50/30 focus:outline-none focus:ring-2 focus:ring-amber-500 ${fieldErrors.telefono ? 'border-red-400' : ''}`}
+                      />
+                    </div>
+                    <p className="text-[10px] text-amber-700">
+                      Solo admins: se guardará este código dummy (ej. WA1) para leads de WhatsApp con privacidad activada.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex mt-1">
+                    <input
+                      type="text"
+                      value={phonePrefix}
+                      onChange={e => {
+                        // Permite editar el prefijo: solo + y dígitos, máx 4
+                        let v = e.target.value.replace(/[^\d+]/g, '').slice(0, 4)
+                        if (v && !v.startsWith('+')) v = '+' + v.replace(/\+/g, '')
+                        setPhonePrefix(v)
+                        setForm(p => ({ ...p, telefono: phoneLocal ? v + phoneLocal : '' }))
+                      }}
+                      className="w-16 text-center text-sm rounded-l-md border border-r-0 border-gray-200 bg-gray-50 text-gray-700 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      title="Código de país (editable)"
+                    />
+                    <input
+                      type="tel"
+                      value={phoneLocal}
+                      onChange={e => {
+                        // Limite duro segun prefijo: PE=9 (caso default).
+                        // Para otros países dejamos hasta 11 (Mexico, US).
+                        // Antes era 15 y aceptaba 13 dígitos sin error claro.
+                        const maxDigits = phonePrefix === '+51' ? 9 : 11
+                        const digits = e.target.value.replace(/\D/g, '').slice(0, maxDigits)
+                        setPhoneLocal(digits)
+                        const fullPhone = digits ? phonePrefix + digits : ''
+                        setForm(p => ({ ...p, telefono: fullPhone }))
+                        // V067: dispara check-duplicate debounced mientras tipea
+                        checkDuplicate('telefono', fullPhone)
+                      }}
+                      onBlur={() => checkDuplicate('telefono', form.telefono)}
+                      placeholder={phonePrefix === '+51' ? '987 654 321' : 'Solo dígitos'}
+                      maxLength={phonePrefix === '+51' ? 9 : 11}
+                      className={`flex-1 min-w-0 border border-gray-200 rounded-r-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${fieldErrors.telefono ? 'border-red-400' : ''}`}
+                    />
+                  </div>
+                )}
                 {fieldErrors.telefono && <p className="text-xs text-red-500 mt-0.5">{fieldErrors.telefono}</p>}
               </div>
               <div>
