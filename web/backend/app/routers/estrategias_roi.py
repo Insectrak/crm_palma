@@ -1303,18 +1303,22 @@ def download_recurso_archivo(recurso_id: int, current_user: TokenData = Depends(
             if not r:
                 raise HTTPException(status_code=404, detail="Archivo no encontrado")
     sp = r.get("storage_path")
+    fname = r["archivo_nombre"] or "recurso"
+    media_type = r["archivo_mime"] or "application/octet-stream"
+    if media_type == "application/octet-stream" and fname.lower().endswith(".pdf"):
+        media_type = "application/pdf"
     if sp and Path(sp).is_file():
         return FileResponse(
             path=sp,
-            media_type=r["archivo_mime"] or "application/octet-stream",
-            filename=r["archivo_nombre"] or "recurso",
+            media_type=media_type,
+            filename=fname,
             content_disposition_type="inline",
         )
     if r.get("archivo_contenido") is not None:
         return Response(
             content=bytes(r["archivo_contenido"]),
-            media_type=r["archivo_mime"] or "application/octet-stream",
-            headers={"Content-Disposition": f'inline; filename="{r["archivo_nombre"]}"'},
+            media_type=media_type,
+            headers={"Content-Disposition": f'inline; filename="{fname}"'},
         )
     raise HTTPException(status_code=404, detail="Archivo no encontrado")
 

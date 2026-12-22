@@ -57,7 +57,10 @@ export default function RecursosComerciales() {
     api.get(`/api/estrategias-roi/recursos/${activeSlide.id}/archivo`, { responseType: 'blob' })
       .then((res) => {
         if (revoked) return
-        const mime = activeSlide.archivo_mime || res.headers['content-type'] || 'application/pdf'
+        let mime = activeSlide.archivo_mime || res.headers['content-type'] || 'application/pdf'
+        if ((!mime || mime === 'application/octet-stream') && (activeSlide.archivo_nombre || '').toLowerCase().endsWith('.pdf')) {
+          mime = 'application/pdf'
+        }
         currentObjUrl = URL.createObjectURL(new Blob([res.data], { type: mime }))
         setPreviewBlobUrl(currentObjUrl)
       })
@@ -208,13 +211,24 @@ export default function RecursosComerciales() {
                           </>
                         )}
                         {r.tiene_archivo && (
-                          <button
-                            type="button"
-                            onClick={() => openAuthenticatedFile(`/api/estrategias-roi/recursos/${r.id}/archivo`, { filename: r.archivo_nombre || 'recurso' })}
-                            className="text-emerald-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
-                          >
-                            <Download size={12} /> Archivo
-                          </button>
+                          <>
+                            {!r.url && (
+                              <button
+                                type="button"
+                                onClick={() => { setActiveSlide(r); setPresentationMode(true) }}
+                                className="text-violet-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                              >
+                                <Monitor size={12} /> Proyectar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openAuthenticatedFile(`/api/estrategias-roi/recursos/${r.id}/archivo`, { filename: r.archivo_nombre || 'recurso' })}
+                              className="text-emerald-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                            >
+                              <Download size={12} /> Archivo
+                            </button>
+                          </>
                         )}
                       </div>
                       {canManage && (
@@ -277,13 +291,24 @@ export default function RecursosComerciales() {
                   </>
                 )}
                 {r.tiene_archivo && (
-                  <button
-                    type="button"
-                    onClick={() => openAuthenticatedFile(`/api/estrategias-roi/recursos/${r.id}/archivo`, { filename: r.archivo_nombre || 'recurso' })}
-                    className="text-emerald-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <Download size={12} /> Descargar PDF
-                  </button>
+                  <>
+                    {!r.url && (
+                      <button
+                        type="button"
+                        onClick={() => { setActiveSlide(r); setPresentationMode(true) }}
+                        className="text-violet-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <Monitor size={12} /> Proyectar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openAuthenticatedFile(`/api/estrategias-roi/recursos/${r.id}/archivo`, { filename: r.archivo_nombre || 'recurso' })}
+                      className="text-emerald-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download size={12} /> Descargar PDF
+                    </button>
+                  </>
                 )}
               </div>
               {canManage && (
@@ -351,12 +376,18 @@ export default function RecursosComerciales() {
                   <div className="flex-1 flex items-center justify-center overflow-auto bg-slate-900 rounded-xl border border-slate-800 p-3">
                     <img src={previewBlobUrl} alt={activeSlide.titulo} className="max-h-[78vh] max-w-full object-contain rounded" />
                   </div>
-                ) : previewBlobUrl ? (
+                ) : previewBlobUrl && ((activeSlide.archivo_mime || '').includes('pdf') || (activeSlide.archivo_nombre || '').toLowerCase().endsWith('.pdf')) ? (
                   <iframe
                     title={activeSlide.titulo}
                     src={previewBlobUrl}
                     className="w-full flex-1 rounded-xl border border-slate-800 bg-white min-h-[75vh]"
                   />
+                ) : previewBlobUrl ? (
+                  <div className="flex-1 flex flex-col items-center justify-center bg-slate-900 rounded-xl border border-slate-800 p-6 text-center gap-3 min-h-[50vh]">
+                    <FileText size={40} className="text-slate-400" />
+                    <p className="text-sm font-medium text-slate-200">{activeSlide.archivo_nombre}</p>
+                    <p className="text-xs text-slate-400">Vista previa directa no disponible para este formato. Descárgalo para abrirlo.</p>
+                  </div>
                 ) : (
                   <div className="max-w-2xl mx-auto w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
                     <h2 className="text-xl font-bold">{activeSlide.titulo}</h2>

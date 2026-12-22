@@ -299,18 +299,22 @@ def download_documento(doc_id: int, current_user: TokenData = Depends(get_curren
                 raise HTTPException(status_code=403, detail="Sin permiso para acceder a este documento")
 
     storage_path = doc.get("storage_path")
+    fname = doc["nombre_archivo"] or "documento"
+    media_type = doc["content_type"] or "application/octet-stream"
+    if media_type == "application/octet-stream" and fname.lower().endswith(".pdf"):
+        media_type = "application/pdf"
     if storage_path and Path(storage_path).is_file():
         return FileResponse(
             path=storage_path,
-            media_type=doc["content_type"] or "application/octet-stream",
-            filename=doc["nombre_archivo"],
+            media_type=media_type,
+            filename=fname,
             content_disposition_type="inline",
         )
     if doc.get("contenido") is not None:
         return Response(
             content=bytes(doc["contenido"]),
-            media_type=doc["content_type"] or "application/octet-stream",
-            headers={"Content-Disposition": f'inline; filename="{doc["nombre_archivo"]}"'},
+            media_type=media_type,
+            headers={"Content-Disposition": f'inline; filename="{fname}"'},
         )
     raise HTTPException(status_code=404, detail="Archivo físico no disponible en el servidor")
 

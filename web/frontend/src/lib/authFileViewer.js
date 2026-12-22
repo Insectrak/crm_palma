@@ -8,9 +8,12 @@ export async function openAuthenticatedFile(url, { html = false, filename = 'doc
   const res = await api.get(url, {
     responseType: html ? 'text' : 'blob',
   })
-  const mime = html
+  let mime = html
     ? 'text/html;charset=utf-8'
     : (res.headers?.['content-type'] || 'application/octet-stream')
+  if (!html && (!mime || mime === 'application/octet-stream') && String(filename || '').toLowerCase().endsWith('.pdf')) {
+    mime = 'application/pdf'
+  }
   const blob = new Blob([res.data], { type: mime })
   const blobUrl = window.URL.createObjectURL(blob)
   const win = window.open(blobUrl, '_blank', 'noopener,noreferrer')

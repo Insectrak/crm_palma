@@ -73,10 +73,11 @@ def _build_csp() -> str:
         "img-src 'self' data: blob:; "
         "font-src 'self' data:; "
         f"connect-src {connect} https://cloudflareinsights.com; "
-        "frame-ancestors 'none'; "
+        "frame-src 'self' blob: https:; "
+        "frame-ancestors 'self'; "
         "base-uri 'self'; "
         "form-action 'self'; "
-        "object-src 'none'"
+        "object-src 'self' blob:"
     )
 
 
@@ -95,7 +96,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # No sobrescribir si ya vienen seteados (p.ej. desde un proxy)
         headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         headers.setdefault("X-Content-Type-Options", "nosniff")
-        headers.setdefault("X-Frame-Options", "DENY")
+        headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         headers.setdefault("Permissions-Policy", _PERMISSIONS)
         headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
